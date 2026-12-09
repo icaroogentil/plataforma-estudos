@@ -29,4 +29,11 @@ describe('parseOverrides', () => {
     expect(() => parseOverrides({ codePattern: 3 })).toThrow(/texto/);
     expect(() => parseOverrides({ codePattern: '(' })).toThrow();
   });
+
+  it('normaliza barras invertidas e barra final em ignore e forceGroup', () => {
+    expect(parseOverrides({ ignore: ['Mod 1\\Lixo\\', 'x/'], forceGroup: ['A\\Materiais/'] })).toEqual({
+      ignore: ['Mod 1/Lixo', 'x'],
+      forceGroup: ['A/Materiais'],
+    });
+  });
 });

@@ -9,6 +9,9 @@ function stringList(value: unknown, key: string): string[] {
   return value as string[];
 }
 
+/** Normaliza separadores para "/" e remove "/" final. */
+const normalizePath = (p: string): string => p.replace(/\\/g, '/').replace(/\/+$/, '');
+
 export function parseOverrides(raw: unknown): CourseOverrides {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new Error('Ajustes devem ser um objeto JSON');
@@ -18,8 +21,8 @@ export function parseOverrides(raw: unknown): CourseOverrides {
     if (!KEYS.has(key)) throw new Error(`Ajuste desconhecido: "${key}"`);
   }
   const out: CourseOverrides = {};
-  if (o.ignore !== undefined) out.ignore = stringList(o.ignore, 'ignore');
-  if (o.forceGroup !== undefined) out.forceGroup = stringList(o.forceGroup, 'forceGroup');
+  if (o.ignore !== undefined) out.ignore = stringList(o.ignore, 'ignore').map(normalizePath);
+  if (o.forceGroup !== undefined) out.forceGroup = stringList(o.forceGroup, 'forceGroup').map(normalizePath);
   if (o.codePattern !== undefined) {
     if (typeof o.codePattern !== 'string') throw new Error('"codePattern" deve ser um texto');
     new RegExp(o.codePattern); // lança se inválido
