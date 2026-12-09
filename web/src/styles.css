@@ -1,0 +1,32 @@
+:root { font-family: system-ui, sans-serif; color: #1c1c1e; background: #f5f5f7; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+a { color: #0a58ca; }
+.topbar { padding: 0.75rem 1rem; background: #1c1c1e; }
+.topbar a { color: #fff; text-decoration: none; font-weight: 600; }
+main { max-width: 1200px; margin: 0 auto; padding: 1rem; }
+button { font: inherit; padding: 0.5rem 0.9rem; border-radius: 8px; border: 1px solid #c7c7cc; background: #fff; cursor: pointer; }
+button:disabled { opacity: 0.6; cursor: default; }
+.cards { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); padding: 0; list-style: none; }
+.card { background: #fff; border-radius: 12px; padding: 1rem; display: flex; flex-direction: column; gap: 0.5rem; }
+.card h2 { margin: 0; font-size: 1.1rem; }
+.badge { align-self: flex-start; background: #ffd60a; color: #1c1c1e; border-radius: 999px; padding: 0.1rem 0.6rem; font-size: 0.8rem; text-decoration: none; }
+.badge.warn { background: #ff453a; color: #fff; }
+.muted { color: #6e6e73; font-size: 0.9rem; }
+.bar { height: 6px; background: #e5e5ea; border-radius: 3px; overflow: hidden; }
+.bar-fill { height: 100%; background: #30d158; }
+.group > summary { cursor: pointer; font-weight: 600; padding: 0.4rem 0; }
+.lessons { list-style: none; padding: 0; margin: 0.25rem 0; }
+.lessons li { padding: 0.25rem 0; }
+.lesson-link { display: flex; gap: 0.5rem; text-decoration: none; color: inherit; align-items: baseline; }
+.lesson-link.current { font-weight: 700; }
+.lesson-link .dur { margin-left: auto; color: #6e6e73; font-size: 0.85rem; }
+.attachments ul { padding-left: 1rem; }
+.attachments li { margin: 0.4rem 0; }
+.attachments audio { display: block; width: 100%; max-width: 420px; }
+.size { color: #6e6e73; font-size: 0.8rem; margin-left: 0.5rem; }
+.lesson-layout { display: grid; gap: 1.5rem; grid-template-columns: 1fr; }
+@media (min-width: 900px) { .lesson-layout { grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); } }
+.player video { width: 100%; max-height: 70vh; background: #000; border-radius: 8px; }
+.lesson-nav { display: flex; gap: 0.75rem; flex-wrap: wrap; margin: 0.75rem 0; align-items: center; }
+[role='alert'] { color: #b00020; }
