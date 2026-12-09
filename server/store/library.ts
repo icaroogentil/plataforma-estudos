@@ -61,6 +61,16 @@ export function getLibrary(db: Db): LibraryCourseDto[] {
      WHERE l.course_id = ? AND l.missing = 0
      ORDER BY p.updated_at DESC, l.id DESC LIMIT 1`,
   );
+  const isDone = db.prepare('SELECT completed FROM progress WHERE lesson_id = ?');
+  const continueFor = (courseId: number, lastId: number | undefined): number | null => {
+    const order = orderedLessonIds(db, courseId);
+    if (lastId === undefined) return order[0] ?? null;
+    const completed = (id: number): boolean => (isDone.get(id) as { completed: number } | undefined)?.completed === 1;
+    if (!completed(lastId)) return lastId;
+    const idx = order.indexOf(lastId);
+    const next = order.slice(idx + 1).find((id) => !completed(id));
+    return next ?? lastId;
+  };
   return courses
     .sort((a, b) => compareNatural(a.name, b.name))
     .map((c) => {
@@ -74,7 +84,7 @@ export function getLibrary(db: Db): LibraryCourseDto[] {
         percent: percentOf(s.done, s.total),
         totalLessons: s.total,
         completedLessons: s.done,
-        continueLessonId: lastRow?.id ?? orderedLessonIds(db, c.id)[0] ?? null,
+        continueLessonId: continueFor(c.id, lastRow?.id),
       };
     });
 }

@@ -55,6 +55,27 @@ describe('getLibrary', () => {
   });
 });
 
+describe('getLibrary continueLessonId', () => {
+  it('última tocada concluída devolve a seguinte não concluída', () => {
+    const { db } = setup();
+    progress(db, 2, 1, 2000);
+    progress(db, 1, 1, 1000);
+    expect(getLibrary(db)[0].continueLessonId).toBe(3);
+  });
+  it('última tocada concluída e última da ordem devolve ela mesma', () => {
+    const { db } = setup();
+    const last = orderedLessonIds(db, 1).slice(-1)[0];
+    progress(db, last, 1, 2000);
+    expect(getLibrary(db)[0].continueLessonId).toBe(last);
+  });
+  it('última tocada não concluída devolve ela mesma', () => {
+    const { db } = setup();
+    progress(db, 2, 0, 2000, 30);
+    progress(db, 1, 1, 1000);
+    expect(getLibrary(db)[0].continueLessonId).toBe(2);
+  });
+});
+
 describe('orderedLessonIds', () => {
   it('percorre aulas do grupo e depois subgrupos, em ordem', () => {
     const { db, courseId } = setup();
