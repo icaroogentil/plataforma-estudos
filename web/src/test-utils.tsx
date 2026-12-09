@@ -28,3 +28,8 @@ export function renderRoute(element: ReactElement, path: string, url: string) {
     </QueryClientProvider>,
   );
 }
+
+/** Monta a rota /aula/:id com MemoryRouter, para testar navegação entre aulas. */
+export function renderApp(element: ReactElement, url: string) {
+  return renderRoute(element, '/aula/:id', url);
+}

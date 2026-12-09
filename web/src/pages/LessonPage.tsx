@@ -17,7 +17,7 @@ export function LessonPage() {
     queryFn: () => api.course(courseId as number),
     enabled: courseId !== undefined,
   });
-  const last = useRef({ pos: 0, dur: 0 });
+  const last = useRef({ lessonId: 0, pos: 0, dur: 0 });
   const [saveFailed, setSaveFailed] = useState(false);
 
   if (lessonQ.isPending) return <p>Carregando…</p>;
@@ -35,8 +35,9 @@ export function LessonPage() {
   };
 
   const toggleCompleted = async () => {
-    const pos = last.current.pos || lesson.positionSec;
-    const dur = last.current.dur || lesson.durationSec || 0;
+    const own = last.current.lessonId === lesson.id;
+    const pos = (own && last.current.pos) || lesson.positionSec;
+    const dur = (own && last.current.dur) || lesson.durationSec || 0;
     await save(pos, dur, !lesson.completed);
     await qc.invalidateQueries({ queryKey: ['course', lesson.courseId] });
   };
@@ -57,7 +58,7 @@ export function LessonPage() {
               src={`/media/${lesson.id}`}
               startAt={lesson.positionSec}
               onProgress={(pos, dur) => {
-                last.current = { pos, dur };
+                last.current = { lessonId: lesson.id, pos, dur };
                 void save(pos, dur);
               }}
             />

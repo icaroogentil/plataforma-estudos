@@ -2,7 +2,7 @@
 import '@testing-library/jest-dom/vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { renderRoute } from '../test-utils';
+import { renderApp, renderRoute } from '../test-utils';
 import { LessonPage } from './LessonPage';
 
 const lesson = {
@@ -71,4 +71,41 @@ describe('LessonPage', () => {
     });
     expect(await screen.findByRole('button', { name: 'Desmarcar como concluída' })).toBeInTheDocument();
   });
+
+  function setVideo(video: HTMLVideoElement, currentTime: number, duration: number) {
+    Object.defineProperty(video, 'currentTime', { writable: true, configurable: true, value: currentTime });
+    Object.defineProperty(video, 'duration', { writable: true, configurable: true, value: duration });
+  }
+
+  it('ao marcar como concluída na aula seguinte, não usa a posição da aula anterior', async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const lesson1 = { ...lesson, id: 1, title: 'Primeira aula', durationSec: 600, positionSec: 0, prevId: null, nextId: 2 };
+    const lesson2 = { ...lesson, id: 2, durationSec: 120, positionSec: 10, prevId: 1, nextId: null };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({ url, init });
+        const ok = (body: unknown) => ({ ok: true, status: 200, statusText: 'OK', json: async () => body });
+        if (url === '/api/lessons/1') return ok(lesson1);
+        if (url === '/api/lessons/2') return ok(lesson2);
+        if (url === '/api/courses/5') return ok(course);
+        if (url.startsWith('/api/progress/')) return ok({ positionSec: 0, durationSec: 0, completed: false });
+        return { ok: false, status: 404, statusText: 'Not Found', json: async () => ({}) };
+      }),
+    );
+    renderApp(<LessonPage />, '/aula/1');
+    expect(await screen.findByRole('heading', { name: 'Primeira aula' })).toBeInTheDocument();
+    const video = document.querySelector('video') as HTMLVideoElement;
+    setVideo(video, 500, 600);
+    fireEvent.pause(video);
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/progress/1')).toBe(true));
+
+    fireEvent.click(screen.getByRole('link', { name: /Próxima/ }));
+    expect(await screen.findByRole('heading', { name: 'Segunda aula' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Marcar como concluída' }));
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/progress/2')).toBe(true));
+    const put = calls.find((c) => c.url === '/api/progress/2')!;
+    expect(JSON.parse(String(put.init!.body))).toEqual({ positionSec: 10, durationSec: 120, completed: true });
+  });
+
 });
