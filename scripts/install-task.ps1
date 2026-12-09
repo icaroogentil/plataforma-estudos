@@ -1,4 +1,4 @@
-# Registra o servidor no Agendador de Tarefas do Windows (inicia no login do usuário atual).
+﻿# Registra o servidor no Agendador de Tarefas do Windows (inicia no login do usuário atual).
 # Rode no PowerShell, dentro da pasta do repositório: .\scripts\install-task.ps1
 $repo = Split-Path -Parent $PSScriptRoot
 $node = (Get-Command node).Source
