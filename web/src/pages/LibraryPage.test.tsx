@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { mockFetch, renderRoute } from '../test-utils';
+import { mockFetch, mockFetchQueue, renderRoute } from '../test-utils';
 import { LibraryPage } from './LibraryPage';
 
 const idle = { running: false, startedAt: null, finishedAt: null, error: null, result: null };
@@ -43,5 +43,18 @@ describe('LibraryPage', () => {
     mockFetch({ '/api/library': [], '/api/scan': { ...idle, running: true, startedAt: 1 } });
     renderRoute(<LibraryPage />, '/', '/');
     expect(await screen.findByRole('button', { name: 'Atualizando…' })).toBeDisabled();
+  });
+
+  it('recarrega a biblioteca quando a varredura termina sem o front ver running=true', async () => {
+    const course = (id: number, name: string) => ({ id, name, status: 'confirmado', missing: false, percent: 0, totalLessons: 1, completedLessons: 0, continueLessonId: null });
+    mockFetchQueue({
+      '/api/library': [[course(1, 'Curso Antigo')], [course(1, 'Curso Antigo'), course(2, 'Curso Recém-chegado')]],
+      '/api/scan': [{ ...idle, finishedAt: 1 }, { ...idle, finishedAt: 2 }],
+      'POST /api/scan': [{ started: true }],
+    });
+    renderRoute(<LibraryPage />, '/', '/');
+    expect(await screen.findByText('Curso Antigo')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Atualizar' }));
+    expect(await screen.findByText('Curso Recém-chegado')).toBeInTheDocument();
   });
 });

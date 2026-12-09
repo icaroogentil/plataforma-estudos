@@ -18,11 +18,13 @@ export function LibraryPage() {
   });
 
   const running = scan.data?.running ?? false;
-  const wasRunning = useRef(false);
+  const finishedAt = scan.data?.finishedAt;
+  const seen = useRef<{ value: number | null | undefined } | null>(null);
   useEffect(() => {
-    if (wasRunning.current && !running) void qc.invalidateQueries({ queryKey: ['library'] });
-    wasRunning.current = running;
-  }, [running, qc]);
+    if (scan.data === undefined) return;
+    if (seen.current && seen.current.value !== finishedAt) void qc.invalidateQueries({ queryKey: ['library'] });
+    seen.current = { value: finishedAt };
+  }, [scan.data, finishedAt, qc]);
 
   const result = scan.data?.result;
   return (

@@ -33,3 +33,21 @@ export function renderRoute(element: ReactElement, path: string, url: string) {
 export function renderApp(element: ReactElement, url: string) {
   return renderRoute(element, '/aula/:id', url);
 }
+
+/**
+ * Responde ao fetch com uma fila de respostas por rota ("URL" para GET, "POST URL" para POST).
+ * Cada chamada consome a próxima resposta; a última se repete.
+ */
+export function mockFetchQueue(routes: Record<string, unknown[]>): void {
+  const queues = Object.fromEntries(Object.entries(routes).map(([k, v]) => [k, [...v]]));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const key = init?.method && init.method !== 'GET' ? `${init.method} ${url}` : url;
+      const queue = queues[key];
+      if (!queue) return { ok: false, status: 404, statusText: 'Not Found', json: async () => ({}) };
+      const body = queue.length > 1 ? queue.shift() : queue[0];
+      return { ok: true, status: 200, statusText: 'OK', json: async () => body };
+    }),
+  );
+}
