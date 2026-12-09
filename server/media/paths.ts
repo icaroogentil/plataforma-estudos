@@ -4,7 +4,8 @@ import path from 'node:path';
 export function resolveSafe(root: string, ...parts: string[]): string {
   const base = path.resolve(root);
   const full = path.resolve(base, ...parts);
-  if (full !== base && !full.startsWith(base + path.sep)) {
+  const rel = path.relative(base, full);
+  if (rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) {
     throw new Error('Caminho fora da raiz de cursos');
   }
   return full;

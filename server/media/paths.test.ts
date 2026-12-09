@@ -18,4 +18,16 @@ describe('resolveSafe', () => {
   it('bloqueia irmão com o mesmo prefixo', () => {
     expect(() => resolveSafe(root, '..', 'cursos-teste-outro', 'x')).toThrow(/fora da raiz/);
   });
+
+  it('funciona com a raiz do disco/sistema de arquivos como base', () => {
+    const fsRoot = path.parse(process.cwd()).root;
+    expect(resolveSafe(fsRoot, 'Curso', 'a.mp4')).toBe(path.join(fsRoot, 'Curso', 'a.mp4'));
+    expect(resolveSafe(fsRoot)).toBe(path.resolve(fsRoot));
+    expect(() => resolveSafe(fsRoot, '..', 'x')).not.toThrow(); // acima da raiz continua na raiz
+    expect(() => resolveSafe(fsRoot, path.resolve(fsRoot, 'a'), '..', '..')).not.toThrow();
+  });
+  it('permite nomes que começam com ".." e bloqueia o pai', () => {
+    expect(resolveSafe(root, '..abc', 'x')).toBe(path.join(root, '..abc', 'x'));
+    expect(() => resolveSafe(root, '..')).toThrow(/fora da raiz/);
+  });
 });
