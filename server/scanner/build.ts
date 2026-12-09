@@ -84,7 +84,8 @@ function buildGroup(name: string, relPath: string, nodes: FsNode[], ctx: Ctx): S
   for (const c of candidates) {
     const a = c.attachment;
     const code = extractCode(a.name, ctx.codePattern);
-    let target = code ? meta.find((m) => m.code === code) : undefined;
+    const sameCode = code ? meta.filter((m) => m.code === code) : [];
+    let target = sameCode.length === 1 ? sameCode[0] : undefined;
     if (!target) {
       const base = baseName(a.name).toLowerCase();
       target = meta.find((m) => m.base === base);

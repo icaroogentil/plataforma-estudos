@@ -93,4 +93,19 @@ describe('buildCourse', () => {
     expect(course.warnings[0]).toMatch(/Padrão de código inválido/);
     expect(course.root.lessons[0].title).toBe('A');
   });
+
+  it('código repetido entre aulas do grupo não liga o anexo à primeira; usa o nome-base', () => {
+    const course = buildCourse('C', [
+      f('Cap1 - Parte 1.mp4'),
+      f('Cap1 - Parte 2.mp4'),
+      f('Cap1 - Parte 2.pdf'),
+      f('Cap1 - Outro.pdf'),
+    ]);
+    const [p1, p2] = course.root.lessons;
+    expect(p1.title).toMatch(/Parte 1/);
+    expect(p2.title).toMatch(/Parte 2/);
+    expect(p1.attachments).toEqual([]);
+    expect(p2.attachments.map((a) => a.name)).toEqual(['Cap1 - Parte 2.pdf']);
+    expect(course.root.attachments.map((a) => a.name)).toEqual(['Cap1 - Outro.pdf']);
+  });
 });
