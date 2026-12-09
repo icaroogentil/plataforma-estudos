@@ -10,7 +10,7 @@ import type {
 import { compareNatural } from '../scanner/natural';
 import type { Db } from './db';
 
-const percentOf = (done: number, total: number): number => (total === 0 ? 0 : Math.round((done * 100) / total));
+export const percentOf = (done: number, total: number): number => (total === 0 ? 0 : Math.floor((done * 100) / total));
 const bySort = <T extends { sortKey: number }>(a: T, b: T): number => a.sortKey - b.sortKey;
 
 /** Aulas disponíveis na ordem de estudo: aulas do grupo, depois os subgrupos. */

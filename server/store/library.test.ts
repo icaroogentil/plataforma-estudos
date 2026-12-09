@@ -10,6 +10,7 @@ import {
   getLessonFile,
   getLibrary,
   orderedLessonIds,
+  percentOf,
 } from './library';
 
 const setup = () => {
@@ -169,5 +170,13 @@ describe('aula ausente após varredura', () => {
   it('getLibrary não conta a aula ausente', () => {
     const { db } = setupMissing();
     expect(getLibrary(db)[0].totalLessons).toBe(2);
+  });
+});
+
+describe('percentOf', () => {
+  it('arredonda para baixo: 199 de 200 é 99%', () => {
+    expect(percentOf(199, 200)).toBe(99);
+    expect(percentOf(200, 200)).toBe(100);
+    expect(percentOf(0, 0)).toBe(0);
   });
 });
