@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { buildCourse } from '../scanner/build';
+import { applyScan } from './apply-scan';
 import { openDb } from './db';
-import { seedCourse } from './fixtures';
+import { d, f, seedCourse, SEED_FINGERPRINTS } from './fixtures';
 import {
   getAttachmentFile,
   getCourseTree,
@@ -107,5 +109,44 @@ describe('arquivos', () => {
     expect(att.dirName).toBe('Curso Exemplo');
     expect(att.relPath.startsWith('Módulo 01/Materiais do Módulo 01/')).toBe(true);
     expect(getAttachmentFile(db, 999)).toBeNull();
+  });
+});
+
+describe('aula ausente após varredura', () => {
+  const setupMissing = () => {
+    const { db, courseId } = setup();
+    progress(db, 3, 0, 1000, 42, 100);
+    const course = buildCourse('Curso Exemplo', [
+      d(
+        'Módulo 01',
+        f('M01V01 - Introdução.mp4', 10),
+        f('M01V02 - Segunda aula.mp4', 20),
+        d('Materiais do Módulo 01', f('M01V02 Roteiro.pdf', 5), f('Pacote.apkg', 7)),
+      ),
+    ]);
+    applyScan(db, { dirName: 'Curso Exemplo', course, fingerprints: SEED_FINGERPRINTS, now: 2000 });
+    return { db, courseId };
+  };
+
+  it('getLessonDetail devolve a aula ausente com o progresso preservado', () => {
+    const { db } = setupMissing();
+    const lesson = getLessonDetail(db, 3);
+    expect(lesson).not.toBeNull();
+    expect(lesson!.missing).toBe(true);
+    expect(lesson!.positionSec).toBe(42);
+    expect(lesson!.completed).toBe(false);
+  });
+
+  it('getCourseTree mostra a aula ausente na raiz com missing: true', () => {
+    const { db, courseId } = setupMissing();
+    const tree = getCourseTree(db, courseId)!;
+    const l = tree.root.lessons.find((x) => x.id === 3);
+    expect(l).toBeDefined();
+    expect(l!.missing).toBe(true);
+  });
+
+  it('getLibrary não conta a aula ausente', () => {
+    const { db } = setupMissing();
+    expect(getLibrary(db)[0].totalLessons).toBe(2);
   });
 });

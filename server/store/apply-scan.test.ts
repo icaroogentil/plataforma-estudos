@@ -91,4 +91,48 @@ describe('applyScan', () => {
     expect(lessonWarningCounts(db, courseId)).toEqual({ indexAtEnd: 1, noDuration: 1 });
     expect(bitrateStats(db, courseId)).toEqual({ avgKbps: 1000, maxKbps: 1200 });
   });
+
+  describe('aulas e anexos ausentes', () => {
+    const withoutLesson3 = (extra: ReturnType<typeof d>[] = []) =>
+      buildCourse('Curso Exemplo', [
+        d(
+          'Módulo 01',
+          f('M01V01 - Introdução.mp4', 10),
+          f('M01V02 - Segunda aula.mp4', 20),
+          d('Materiais do Módulo 01', f('M01V02 Roteiro.pdf', 5), f('Pacote.apkg', 7)),
+        ),
+        ...extra,
+      ]);
+
+    it('não deixa aula nem anexo apontando para grupo inexistente', () => {
+      const db = openDb(':memory:');
+      const { courseId } = seedCourse(db);
+      // anexo ausente também: tira o Pacote.apkg
+      const course = buildCourse('Curso Exemplo', [
+        d('Módulo 01', f('M01V01 - Introdução.mp4', 10), f('M01V02 - Segunda aula.mp4', 20)),
+      ]);
+      applyScan(db, { dirName: 'Curso Exemplo', course, fingerprints: SEED_FINGERPRINTS, now: 2000 });
+      expect(db.prepare('SELECT missing FROM lesson WHERE id = 3').get()).toEqual({ missing: 1 });
+      expect(count(db, 'SELECT COUNT(*) AS n FROM attachment WHERE missing = 1')).toBe(2);
+      expect(
+        count(db, `SELECT COUNT(*) AS n FROM lesson WHERE course_id = ${courseId} AND group_id NOT IN (SELECT id FROM grp)`),
+      ).toBe(0);
+      expect(
+        count(db, `SELECT COUNT(*) AS n FROM attachment WHERE course_id = ${courseId} AND group_id NOT IN (SELECT id FROM grp)`),
+      ).toBe(0);
+    });
+
+    it('não coloca a aula ausente dentro de um grupo novo', () => {
+      const db = openDb(':memory:');
+      seedCourse(db);
+      const course = withoutLesson3([d('Módulo 99', f('M99V01 - Nova aula.mp4', 40))]);
+      const fps = new Map(SEED_FINGERPRINTS);
+      fps.set('Módulo 99/M99V01 - Nova aula.mp4', 'fp99');
+      applyScan(db, { dirName: 'Curso Exemplo', course, fingerprints: fps, now: 2000 });
+      const row = db
+        .prepare('SELECT g.path AS path FROM lesson l JOIN grp g ON g.id = l.group_id WHERE l.id = 3')
+        .get() as { path: string } | undefined;
+      expect(row).toEqual({ path: '' });
+    });
+  });
 });

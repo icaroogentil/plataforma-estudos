@@ -89,7 +89,10 @@ export function applyScan(db: Db, input: ApplyInput): ApplyResult {
         lessonIdByPath.set(l.path, id);
       }
     }
-    for (const id of recL.missingIds) db.prepare('UPDATE lesson SET missing = 1 WHERE id = ?').run(id);
+    // ausentes: reapontam para o grupo raiz (os grupos antigos foram apagados)
+    const rootGroupId = groupId.get('') as number;
+    for (const id of recL.missingIds)
+      db.prepare('UPDATE lesson SET missing = 1, group_id = ? WHERE id = ?').run(rootGroupId, id);
 
     // 4. anexos
     const knownAtt = db
@@ -113,7 +116,8 @@ export function applyScan(db: Db, input: ApplyInput): ApplyResult {
       if (existingId != null) updAtt.run(lid, gid, a.path, a.name, a.size, f, a.kind, a.sortKey, existingId);
       else insAtt.run(courseId, lid, gid, a.path, a.name, a.size, f, a.kind, a.sortKey);
     }
-    for (const id of recA.missingIds) db.prepare('UPDATE attachment SET missing = 1 WHERE id = ?').run(id);
+    for (const id of recA.missingIds)
+      db.prepare('UPDATE attachment SET missing = 1, group_id = ? WHERE id = ?').run(rootGroupId, id);
 
     // 5. o que ainda precisa de sondagem (ffprobe)
     const lessonsToProbe = db
