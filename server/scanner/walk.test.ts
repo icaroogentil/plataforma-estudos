@@ -40,3 +40,34 @@ describe('listCourseDirs', () => {
     expect(await listCourseDirs(root)).toEqual(['Curso 2', 'Curso 10']);
   });
 });
+
+describe('walkDir com pasta ilegível', () => {
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'ignora a pasta sem permissão, avisa pelo callback e segue com as demais',
+    async () => {
+      const bad = path.join(root, 'bloqueada');
+      fs.mkdirSync(bad);
+      fs.writeFileSync(path.join(root, 'ok.mp4'), 'x');
+      fs.chmodSync(bad, 0o000);
+      const errors: string[] = [];
+      try {
+        const nodes = await walkDir(root, (p) => errors.push(p));
+        expect(nodes.map((n) => n.name).sort()).toEqual(['bloqueada', 'ok.mp4']);
+        const dir = nodes.find((n) => n.name === 'bloqueada');
+        expect(dir).toEqual({ type: 'dir', name: 'bloqueada', children: [] });
+        expect(errors).toEqual([bad]);
+      } finally {
+        fs.chmodSync(bad, 0o755);
+      }
+    },
+  );
+});
+
+describe('listCourseDirs pastas de sistema', () => {
+  it('ignora $RECYCLE.BIN e System Volume Information', async () => {
+    fs.mkdirSync(path.join(root, '$RECYCLE.BIN'));
+    fs.mkdirSync(path.join(root, 'System Volume Information'));
+    fs.mkdirSync(path.join(root, 'Curso A'));
+    expect(await listCourseDirs(root)).toEqual(['Curso A']);
+  });
+});

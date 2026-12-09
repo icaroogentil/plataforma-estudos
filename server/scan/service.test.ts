@@ -95,4 +95,29 @@ describe('ScanService', () => {
     expect(service.getStatus().running).toBe(false);
     expect(service.getStatus().error).toBeTruthy();
   });
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'subpasta ilegível não impede a varredura do curso seguinte e gera aviso',
+    async () => {
+      const bad = path.join(root, 'Curso Exemplo', 'Bloqueada');
+      fs.mkdirSync(bad);
+      const other = path.join(root, 'Curso Zeta');
+      fs.mkdirSync(other);
+      fs.writeFileSync(path.join(other, 'Z01 - Aula.mp4'), 'zzz');
+      fs.chmodSync(bad, 0o000);
+      try {
+        const db = openDb(':memory:');
+        const service = new ScanService({ root, db, probe: probeOf({ durationSec: 10, indexAtEnd: false }) });
+        const result = await service.run();
+        expect(result.courses).toBe(2);
+        expect(result.warnings).toContain('Curso Exemplo: ilegível: Bloqueada');
+        const lib = getLibrary(db);
+        expect(lib.map((c) => c.name)).toEqual(['Curso Exemplo', 'Curso Zeta']);
+        expect(lib.every((c) => !c.missing)).toBe(true);
+        expect(lib[1].totalLessons).toBe(1);
+      } finally {
+        fs.chmodSync(bad, 0o755);
+      }
+    },
+  );
 });

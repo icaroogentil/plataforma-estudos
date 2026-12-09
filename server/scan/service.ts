@@ -60,43 +60,57 @@ export class ScanService {
   }
 
   private async scanAll(): Promise<ScanResultDto> {
-    const { root, db, probe } = this.deps;
-    const now = this.deps.now ?? Date.now;
+    const { root, db } = this.deps;
     const dirs = await listCourseDirs(root);
     const warnings: string[] = [];
     const info: string[] = [];
     let newCourses = 0;
 
     for (const dir of dirs) {
-      const abs = path.join(root, dir);
-      const nodes = await walkDir(abs);
-      const course = buildCourse(dir, nodes, getOverrides(db, dir));
-      warnings.push(...course.warnings.map((w) => `${dir}: ${w}`));
-
-      const fingerprints = await this.fingerprints(abs, dir, course, warnings);
-      const applied = applyScan(db, { dirName: dir, course, fingerprints, now: now() });
-      if (applied.isNew) newCourses += 1;
-
-      for (const lesson of applied.lessonsToProbe) {
-        const result = await probe.probe(path.join(abs, lesson.relPath));
-        const bitrate =
-          result.durationSec && result.durationSec > 0 ? Math.round((lesson.size * 8) / result.durationSec) : null;
-        setLessonProbe(db, lesson.id, result.durationSec, bitrate, result.indexAtEnd ? ['indice_no_fim'] : []);
+      try {
+        await this.scanCourse(dir, warnings, info, () => {
+          newCourses += 1;
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        warnings.push(`${dir}: curso ignorado nesta varredura: ${msg.split('\n')[0].slice(0, 200)}`);
       }
-
-      const counts = lessonWarningCounts(db, applied.courseId);
-      if (counts.indexAtEnd > 0) {
-        warnings.push(`${dir}: ${counts.indexAtEnd} aula(s) com índice (moov) no fim do arquivo; o início pode demorar`);
-      }
-      if (counts.noDuration > 0) {
-        warnings.push(`${dir}: ${counts.noDuration} aula(s) sem duração medida (ffprobe indisponível ou falhou)`);
-      }
-      const stats = bitrateStats(db, applied.courseId);
-      if (stats) info.push(`${dir}: bitrate médio ${stats.avgKbps} kbps, máximo ${stats.maxKbps} kbps`);
     }
 
     markCoursesMissing(db, dirs);
     return { courses: dirs.length, newCourses, warnings, info };
+  }
+
+  private async scanCourse(dir: string, warnings: string[], info: string[], onNew: () => void): Promise<void> {
+    const { root, db, probe } = this.deps;
+    const now = this.deps.now ?? Date.now;
+    const abs = path.join(root, dir);
+    const unreadable: string[] = [];
+    const nodes = await walkDir(abs, (p) => unreadable.push(path.relative(abs, p) || '.'));
+    for (const rel of unreadable) warnings.push(`${dir}: ilegível: ${rel.split(path.sep).join('/')}`);
+    const course = buildCourse(dir, nodes, getOverrides(db, dir));
+    warnings.push(...course.warnings.map((w) => `${dir}: ${w}`));
+
+    const fingerprints = await this.fingerprints(abs, dir, course, warnings);
+    const applied = applyScan(db, { dirName: dir, course, fingerprints, now: now() });
+    if (applied.isNew) onNew();
+
+    for (const lesson of applied.lessonsToProbe) {
+      const result = await probe.probe(path.join(abs, lesson.relPath));
+      const bitrate =
+        result.durationSec && result.durationSec > 0 ? Math.round((lesson.size * 8) / result.durationSec) : null;
+      setLessonProbe(db, lesson.id, result.durationSec, bitrate, result.indexAtEnd ? ['indice_no_fim'] : []);
+    }
+
+    const counts = lessonWarningCounts(db, applied.courseId);
+    if (counts.indexAtEnd > 0) {
+      warnings.push(`${dir}: ${counts.indexAtEnd} aula(s) com índice (moov) no fim do arquivo; o início pode demorar`);
+    }
+    if (counts.noDuration > 0) {
+      warnings.push(`${dir}: ${counts.noDuration} aula(s) sem duração medida (ffprobe indisponível ou falhou)`);
+    }
+    const stats = bitrateStats(db, applied.courseId);
+    if (stats) info.push(`${dir}: bitrate médio ${stats.avgKbps} kbps, máximo ${stats.maxKbps} kbps`);
   }
 
   private async fingerprints(
