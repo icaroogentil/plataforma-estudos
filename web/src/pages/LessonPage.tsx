@@ -46,6 +46,9 @@ export function LessonPage() {
     await qc.invalidateQueries({ queryKey: ['course', lesson.courseId] });
   };
 
+  const startAt =
+    lesson.completed && lesson.durationSec && lesson.positionSec >= 0.9 * lesson.durationSec ? 0 : lesson.positionSec;
+
   return (
     <div>
       <p>
@@ -60,7 +63,7 @@ export function LessonPage() {
             <VideoPlayer
               key={lesson.id}
               src={`/media/${lesson.id}`}
-              startAt={lesson.positionSec}
+              startAt={startAt}
               onProgress={(pos, dur) => {
                 last.current = { lessonId: lesson.id, pos, dur };
                 void save(pos, dur);

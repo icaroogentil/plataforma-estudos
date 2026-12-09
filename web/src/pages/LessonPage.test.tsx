@@ -124,4 +124,40 @@ describe('LessonPage', () => {
     await waitFor(() => expect(calls.filter((c) => c.url === '/api/courses/5').length).toBeGreaterThan(1));
   });
 
+  it('aula concluída nos últimos segundos recomeça do início', async () => {
+    const done = { ...lesson, completed: true, positionSec: 580, durationSec: 600 };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const ok = (body: unknown) => ({ ok: true, status: 200, statusText: 'OK', json: async () => body });
+        if (url === '/api/lessons/2') return ok(done);
+        if (url === '/api/courses/5') return ok(course);
+        return { ok: false, status: 404, statusText: 'Not Found', json: async () => ({}) };
+      }),
+    );
+    renderRoute(<LessonPage />, '/aula/:id', '/aula/2');
+    await screen.findByRole('heading', { name: 'Segunda aula' });
+    const video = document.querySelector('video') as HTMLVideoElement;
+    setVideo(video, 0, 600);
+    fireEvent.loadedMetadata(video);
+    expect(video.currentTime).toBe(0);
+  });
+
+  it('aula não concluída com 580 de 600 retoma 3 segundos antes', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const ok = (body: unknown) => ({ ok: true, status: 200, statusText: 'OK', json: async () => body });
+        if (url === '/api/lessons/2') return ok({ ...lesson, completed: false, positionSec: 580, durationSec: 600 });
+        if (url === '/api/courses/5') return ok(course);
+        return { ok: false, status: 404, statusText: 'Not Found', json: async () => ({}) };
+      }),
+    );
+    renderRoute(<LessonPage />, '/aula/:id', '/aula/2');
+    await screen.findByRole('heading', { name: 'Segunda aula' });
+    const video = document.querySelector('video') as HTMLVideoElement;
+    setVideo(video, 0, 600);
+    fireEvent.loadedMetadata(video);
+    expect(video.currentTime).toBe(577);
+  });
 });
