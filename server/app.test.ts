@@ -126,4 +126,12 @@ describe('API', () => {
     expect(status.running).toBe(false);
     expect(status.result?.courses).toBe(1);
   });
+
+  it('aceita somente ids decimais estritos', async () => {
+    const get = async (url: string) => (await app.inject({ method: 'GET', url })).statusCode;
+    for (const url of ['/media/0x1', '/media/1%20', '/media/01x', '/files/0x1', '/api/lessons/0x1', '/api/courses/1e0']) {
+      expect(await get(url), url).toBe(404);
+    }
+    expect(await get('/media/1')).toBe(200);
+  });
 });

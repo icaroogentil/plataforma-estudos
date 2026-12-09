@@ -20,8 +20,9 @@ export interface AppDeps {
 }
 
 const idParam = (v: unknown): number | null => {
+  if (typeof v !== 'string' || !/^\d+$/.test(v)) return null;
   const n = Number(v);
-  return Number.isInteger(n) && n > 0 ? n : null;
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
 };
 
 function parseProgressBody(raw: unknown): SaveProgressBody | null {
@@ -88,7 +89,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
 
   app.post('/api/scan', async (_req, reply) => {
-    scan.run().catch(() => undefined); // o erro fica registrado em GET /api/scan
+    scan
+      .run()
+      .then((result) => app.log.info({ scan: result }, 'varredura concluída'))
+      .catch((err) => app.log.error({ err }, 'falha na varredura')); // o erro também fica em GET /api/scan
     return reply.code(202).send({ started: true });
   });
   app.get('/api/scan', async () => scan.getStatus());
