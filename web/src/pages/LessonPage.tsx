@@ -28,6 +28,10 @@ export function LessonPage() {
     try {
       const p = await api.saveProgress(lesson.id, { positionSec: pos, durationSec: dur, completed });
       qc.setQueryData<LessonDetailDto>(['lesson', lesson.id], (old) => (old ? { ...old, completed: p.completed } : old));
+      if (p.completed !== lesson.completed) {
+        void qc.invalidateQueries({ queryKey: ['course', lesson.courseId] });
+        void qc.invalidateQueries({ queryKey: ['library'] });
+      }
       setSaveFailed(false);
     } catch {
       setSaveFailed(true);

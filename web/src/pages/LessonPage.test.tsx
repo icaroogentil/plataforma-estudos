@@ -108,4 +108,20 @@ describe('LessonPage', () => {
     expect(JSON.parse(String(put.init!.body))).toEqual({ positionSec: 10, durationSec: 120, completed: true });
   });
 
+  it('a conclusão automática recarrega o curso (lista lateral)', async () => {
+    const calls = stubFetch();
+    renderRoute(<LessonPage />, '/aula/:id', '/aula/2');
+    await screen.findByRole('heading', { name: 'Segunda aula' });
+    await waitFor(() => expect(calls.filter((c) => c.url === '/api/courses/5')).toHaveLength(1));
+    const video = document.querySelector('video') as HTMLVideoElement;
+    setVideo(video, 590, 600);
+    fireEvent.pause(video);
+    await waitFor(() => {
+      const put = calls.find((c) => c.url === '/api/progress/2');
+      expect(put).toBeDefined();
+      expect(JSON.parse(String(put!.init!.body)).completed).toBeUndefined();
+    });
+    await waitFor(() => expect(calls.filter((c) => c.url === '/api/courses/5').length).toBeGreaterThan(1));
+  });
+
 });
