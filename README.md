@@ -51,6 +51,11 @@ O PC precisa estar ligado e sem suspender enquanto você estuda. Se ele suspende
 
 Clique em "Atualizar" na biblioteca. A varredura também roda ao iniciar. Cursos novos aparecem com o selo "Novo" e uma tela de revisão da árvore interpretada.
 
+### Limitações conhecidas
+
+- Renomear a PASTA de um curso o trata como um curso novo, e o progresso do curso antigo fica órfão. Renomear arquivos de aula é seguro; renomear a pasta do curso não.
+- No OneDrive, marque a pasta de cursos com "Manter sempre neste dispositivo". Caso contrário, a varredura pode baixar arquivos.
+
 ## Corrigir a interpretação de um curso
 
 Crie um arquivo JSON (fora do repositório) com as regras desejadas e aplique:
