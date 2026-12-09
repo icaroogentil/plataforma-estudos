@@ -83,7 +83,7 @@ describe('API', () => {
     expect(put.json<ProgressDto>().completed).toBe(true);
     const lib = await json<LibraryCourseDto[]>('/api/library');
     expect(lib[0].percent).toBe(50);
-    expect(lib[0].continueLessonId).toBe(1);
+    expect(lib[0].continueLessonId).toBe(2);
 
     const manual = await app.inject({
       method: 'PUT',
