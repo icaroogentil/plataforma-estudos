@@ -24,6 +24,14 @@ describe('pendingProgress', () => {
     expect(lerPendente(7)).toEqual(p(20, 2));
   });
 
+  it('um ponto mais velho não sobrescreve o mais novo (falhas fora de ordem); empate grava', () => {
+    salvarPendente(7, p(220, 20));
+    salvarPendente(7, p(210, 10));
+    expect(lerPendente(7)).toEqual(p(220, 20));
+    salvarPendente(7, p(230, 20));
+    expect(lerPendente(7)).toEqual(p(230, 20));
+  });
+
   it('apagar remove a chave', () => {
     salvarPendente(7, p(42));
     apagarPendente(7);

@@ -41,6 +41,9 @@ function valido(v: unknown): v is Pendente {
 }
 
 export function salvarPendente(lessonId: number, pendente: Pendente, storage: Storage | null = padrao()): void {
+  // Falhas que terminam fora de ordem: o ponto mais velho nunca sobrescreve o mais novo já guardado.
+  const existente = lerPendente(lessonId, storage);
+  if (existente && pendente.atualizadoEm < existente.atualizadoEm) return;
   try {
     if (!storage) throw new Error('sem armazenamento');
     storage.setItem(CHAVE + lessonId, JSON.stringify(pendente));
