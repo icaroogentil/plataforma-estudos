@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import type { CourseTreeDto, LessonDetailDto } from '../../../shared/dto';
@@ -6,12 +6,13 @@ import { api } from '../api';
 import { AttachmentList } from '../components/AttachmentList';
 import { Banner } from '../components/Banner';
 import { CourseOutline } from '../components/CourseOutline';
+import { EndCard } from '../components/EndCard';
 import { ErrorState } from '../components/ErrorState';
 import { LessonActions } from '../components/LessonActions';
 import { Skeleton } from '../components/Skeleton';
 import { useToast } from '../components/Toast';
 import { VideoPlayer } from '../components/VideoPlayer';
-import { findLesson, lessonPosition, remainingSec, setLessonCompleted } from '../courseTree';
+import { afterLesson, findLesson, lessonPosition, remainingSec, setLessonCompleted } from '../courseTree';
 import { formatDuration } from '../format';
 import { usePageTitle } from '../hooks/usePageTitle';
 
@@ -41,7 +42,8 @@ export function LessonPage() {
   const autoPlay = searchParams.get('play') === '1';
   const qc = useQueryClient();
   const toast = useToast();
-  const lessonQ = useQuery({ queryKey: ['lesson', id], queryFn: () => api.lesson(id) });
+  // Ao trocar de aula, mantém a anterior na tela até a nova chegar: o <video> não é desmontado (preserva a tela cheia).
+  const lessonQ = useQuery({ queryKey: ['lesson', id], queryFn: () => api.lesson(id), placeholderData: keepPreviousData });
   const courseId = lessonQ.data?.courseId;
   const courseQ = useQuery({
     queryKey: ['course', courseId],
@@ -72,12 +74,14 @@ export function LessonPage() {
   }
   const lesson = lessonQ.data;
 
-  const save = async (pos: number, dur: number, completed?: boolean) => {
+  // O progresso pode ser da aula anterior (enviado ao trocar de aula): usa o id recebido, não o da aula em tela.
+  const save = async (lessonId: number, pos: number, dur: number, completed?: boolean) => {
     try {
-      const p = await api.saveProgress(lesson.id, { positionSec: pos, durationSec: dur, completed });
-      qc.setQueryData<LessonDetailDto>(['lesson', lesson.id], (old) => (old ? { ...old, completed: p.completed } : old));
-      if (p.completed !== lesson.completed) {
-        void qc.invalidateQueries({ queryKey: ['course', lesson.courseId] });
+      const before = qc.getQueryData<LessonDetailDto>(['lesson', lessonId]);
+      const p = await api.saveProgress(lessonId, { positionSec: pos, durationSec: dur, completed });
+      qc.setQueryData<LessonDetailDto>(['lesson', lessonId], (old) => (old ? { ...old, completed: p.completed } : old));
+      if (p.completed !== before?.completed) {
+        void qc.invalidateQueries({ queryKey: ['course', before?.courseId ?? lesson.courseId] });
         void qc.invalidateQueries({ queryKey: ['library'] });
       }
       setSaveFailed(false);
@@ -130,7 +134,7 @@ export function LessonPage() {
   ].filter(Boolean);
 
   return (
-    <div className="lesson-page">
+    <div className="lesson-page" aria-busy={lessonQ.isPlaceholderData || undefined}>
       <div className="lesson-layout">
         <div className="lesson-main">
           <div className="lesson-player">
@@ -138,14 +142,22 @@ export function LessonPage() {
               <Banner tone="warn">O arquivo desta aula não foi encontrado na pasta.</Banner>
             ) : (
               <VideoPlayer
-                key={lesson.id}
+                lessonId={lesson.id}
                 src={`/media/${lesson.id}`}
                 startAt={startAt}
                 autoPlay={autoPlay}
-                onProgress={(p, d) => {
-                  last.current = { lessonId: lesson.id, pos: p, dur: d };
-                  void save(p, d);
+                onProgress={(p, d, lessonId) => {
+                  last.current = { lessonId, pos: p, dur: d };
+                  void save(lessonId, p, d);
                 }}
+                endCard={({ replay }) => (
+                  <EndCard
+                    after={afterLesson(tree, lesson.id, lesson.nextId)}
+                    courseId={lesson.courseId}
+                    courseName={lesson.courseName}
+                    onReplay={replay}
+                  />
+                )}
               />
             )}
           </div>

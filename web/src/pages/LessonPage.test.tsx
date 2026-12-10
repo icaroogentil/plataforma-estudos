@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../components/Toast';
@@ -362,5 +362,214 @@ describe('LessonPage: layout', () => {
     renderRoute(<LessonPage />, '/aula/:id', '/aula/2');
     expect(await screen.findByText(/arquivo desta aula não foi encontrado/)).toBeInTheDocument();
     expect(document.querySelector('video')).toBeNull();
+  });
+});
+
+describe('LessonPage: fim da aula e troca para a próxima', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  /** Aulas 1..5 do curso `fullCourse`; `over` ajusta uma aula (ex.: nextId). */
+  function stubLessons(over: Record<number, Record<string, unknown>> = {}) {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const ids = [1, 2, 3, 4, 5];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({ url, init });
+        const ok = (body: unknown) => ({ ok: true, status: 200, statusText: 'OK', json: async () => body });
+        const m = /^\/api\/lessons\/(\d+)$/.exec(url);
+        if (m) {
+          const id = Number(m[1]);
+          if (!ids.includes(id)) return { ok: false, status: 404, statusText: 'Not Found', json: async () => ({}) };
+          return ok({
+            ...lesson, id, title: `Aula ${id}`, groupName: id <= 3 ? 'Módulo 01' : 'Módulo 02', positionSec: 0,
+            prevId: id > 1 ? id - 1 : null, nextId: id < 5 ? id + 1 : null, attachments: [], groupAttachments: [], ...over[id],
+          });
+        }
+        if (url === '/api/courses/5') return ok(fullCourse);
+        if (url.startsWith('/api/progress/')) return ok({ positionSec: 0, durationSec: 600, completed: false });
+        return { ok: false, status: 404, statusText: 'Not Found', json: async () => ({}) };
+      }),
+    );
+    return calls;
+  }
+  const putsFor = (calls: { url: string; init?: RequestInit }[], id: number) =>
+    calls.filter((c) => c.url === `/api/progress/${id}`).map((c) => JSON.parse(String(c.init!.body)));
+  /** Espera a aula e a árvore do curso (a posição "Aula x de y" só aparece com a árvore carregada). */
+  const openLesson = async (title: string) => {
+    await screen.findByRole('heading', { name: title });
+    await screen.findByText(/· Aula \d+ de \d+/);
+  };
+  const theVideo = () => document.querySelector('video') as HTMLVideoElement;
+  const prepare = (v: HTMLVideoElement, currentTime: number, duration = 600) => {
+    Object.defineProperty(v, 'currentTime', { writable: true, configurable: true, value: currentTime });
+    Object.defineProperty(v, 'duration', { writable: true, configurable: true, value: duration });
+    Object.defineProperty(v, 'playbackRate', { writable: true, configurable: true, value: 1 });
+  };
+
+  it('ao terminar, mostra o cartão com a próxima aula (título da árvore) e a contagem', async () => {
+    stubLessons();
+    renderApp(<LessonPage />, '/aula/1');
+    await openLesson('Aula 1');
+    prepare(theVideo(), 600);
+    fireEvent.ended(theVideo());
+    const card = screen.getByRole('group', { name: 'Fim da aula' });
+    expect(within(card).getByText('Aula 2', { selector: '.endcard-title' })).toBeInTheDocument();
+    expect(within(card).getByText('Próxima aula em 8 s')).toBeInTheDocument();
+  });
+
+  it('"Ir agora" abre a aula do nextId do servidor (que já pula ausentes) com autoplay, no mesmo <video>', async () => {
+    const calls = stubLessons({ 2: { nextId: 4 } }); // a aula 3 está ausente: o servidor pula
+    const play = vi.fn().mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(play);
+    renderApp(<LessonPage />, '/aula/2');
+    await openLesson('Aula 2');
+    const video = theVideo();
+    prepare(video, 600);
+    fireEvent.ended(video);
+    fireEvent.click(screen.getByRole('button', { name: 'Ir agora' }));
+    expect(await screen.findByRole('heading', { name: 'Aula 4' })).toBeInTheDocument();
+    expect(calls.some((c) => c.url === '/api/lessons/4')).toBe(true);
+    expect(calls.some((c) => c.url === '/api/lessons/3')).toBe(false);
+    expect(theVideo()).toBe(video);
+    expect(video).toHaveAttribute('src', '/media/4');
+    expect(screen.queryByRole('group', { name: 'Fim da aula' })).toBeNull();
+    fireEvent.loadedMetadata(video);
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+
+  it('a contagem de 8 s navega sozinha para a próxima aula', async () => {
+    stubLessons();
+    renderApp(<LessonPage />, '/aula/1');
+    await openLesson('Aula 1');
+    prepare(theVideo(), 600);
+    vi.useFakeTimers();
+    fireEvent.ended(theVideo());
+    for (let i = 0; i < 8; i++) act(() => void vi.advanceTimersByTime(1000));
+    vi.useRealTimers();
+    expect(await screen.findByRole('heading', { name: 'Aula 2' })).toBeInTheDocument();
+  });
+
+  it('cancelar a contagem mantém a aula', async () => {
+    stubLessons();
+    renderApp(<LessonPage />, '/aula/1');
+    await openLesson('Aula 1');
+    prepare(theVideo(), 600);
+    vi.useFakeTimers();
+    fireEvent.ended(theVideo());
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    for (let i = 0; i < 10; i++) act(() => void vi.advanceTimersByTime(1000));
+    vi.useRealTimers();
+    expect(screen.getByRole('heading', { name: 'Aula 1' })).toBeInTheDocument();
+  });
+
+  it('a contagem recomeça em 8 s na aula seguinte', async () => {
+    stubLessons();
+    renderApp(<LessonPage />, '/aula/1');
+    await openLesson('Aula 1');
+    prepare(theVideo(), 600);
+    vi.useFakeTimers();
+    fireEvent.ended(theVideo());
+    for (let i = 0; i < 3; i++) act(() => void vi.advanceTimersByTime(1000));
+    expect(screen.getByText('Próxima aula em 5 s')).toBeInTheDocument();
+    vi.useRealTimers();
+    fireEvent.click(screen.getByRole('button', { name: 'Ir agora' }));
+    await screen.findByRole('heading', { name: 'Aula 2' });
+    fireEvent.loadedMetadata(theVideo());
+    prepare(theVideo(), 600);
+    fireEvent.ended(theVideo());
+    expect(screen.getByText('Próxima aula em 8 s')).toBeInTheDocument();
+  });
+
+  it('fim de módulo: avisa o módulo que terminou e o próximo', async () => {
+    stubLessons();
+    renderApp(<LessonPage />, '/aula/3');
+    await openLesson('Aula 3');
+    prepare(theVideo(), 600);
+    fireEvent.ended(theVideo());
+    expect(screen.getByText('Fim do módulo Módulo 01')).toBeInTheDocument();
+    expect(screen.getByText('Próximo módulo · Módulo 02')).toBeInTheDocument();
+  });
+
+  it('fim do curso: mensagem e links, sem contagem', async () => {
+    stubLessons({ 5: { nextId: null } });
+    renderApp(<LessonPage />, '/aula/5');
+    await openLesson('Aula 5');
+    prepare(theVideo(), 600);
+    fireEvent.ended(theVideo());
+    expect(screen.getByText('Você chegou ao fim do curso')).toBeInTheDocument();
+    expect(screen.getByText('Faltam 4 aulas não concluídas')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Voltar ao curso' })).toHaveAttribute('href', '/curso/5');
+    expect(screen.queryByText(/Próxima aula em/)).toBeNull();
+  });
+
+  it('trocar de aula não regride o progresso: envia o da anterior e só grava a nova depois do seek', async () => {
+    const calls = stubLessons({ 2: { positionSec: 100 } });
+    renderApp(<LessonPage />, '/aula/1');
+    await openLesson('Aula 1');
+    const video = theVideo();
+    prepare(video, 500);
+    fireEvent.timeUpdate(video); // ponto visto, ainda sem envio (intervalo de 10 s)
+    prepare(video, 0); // o navegador zera ao trocar o src
+    fireEvent.click(screen.getByRole('link', { name: /Próxima/ }));
+    await screen.findByRole('heading', { name: 'Aula 2' });
+    await waitFor(() => expect(putsFor(calls, 1)).toEqual([{ positionSec: 500, durationSec: 600 }]));
+
+    // eventos da fonte nova antes do loadedmetadata não gravam 0 na aula 2
+    fireEvent.timeUpdate(video);
+    fireEvent.pause(video);
+    expect(putsFor(calls, 2)).toEqual([]);
+
+    fireEvent.loadedMetadata(video);
+    expect(video.currentTime).toBe(97);
+    fireEvent.pause(video);
+    await waitFor(() => expect(putsFor(calls, 2)).toEqual([{ positionSec: 97, durationSec: 600 }]));
+  });
+
+  it('a aula concluída com ≥ 90% recomeça do zero ao ser aberta pelo cartão de fim', async () => {
+    stubLessons({ 2: { completed: true, positionSec: 580 } });
+    renderApp(<LessonPage />, '/aula/1');
+    await openLesson('Aula 1');
+    prepare(theVideo(), 600);
+    fireEvent.ended(theVideo());
+    fireEvent.click(screen.getByRole('button', { name: 'Ir agora' }));
+    await openLesson('Aula 2');
+    prepare(theVideo(), 0);
+    fireEvent.loadedMetadata(theVideo());
+    expect(theVideo().currentTime).toBe(0);
+  });
+
+  it('mantém a velocidade escolhida ao passar para a próxima aula', async () => {
+    stubLessons();
+    renderApp(<LessonPage />, '/aula/1');
+    await openLesson('Aula 1');
+    const video = theVideo();
+    prepare(video, 0);
+    fireEvent.change(screen.getByLabelText(/Velocidade/), { target: { value: '1.5' } });
+    fireEvent.click(screen.getByRole('link', { name: /Próxima/ }));
+    await screen.findByRole('heading', { name: 'Aula 2' });
+    video.playbackRate = 1; // o navegador volta a 1x ao trocar o src
+    fireEvent.loadedMetadata(video);
+    expect(video.playbackRate).toBe(1.5);
+    expect((screen.getByLabelText(/Velocidade/) as HTMLSelectElement).value).toBe('1.5');
+  });
+
+  it('"Assistir de novo" volta ao início e toca', async () => {
+    stubLessons();
+    const play = vi.fn().mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(play);
+    renderApp(<LessonPage />, '/aula/1');
+    await openLesson('Aula 1');
+    prepare(theVideo(), 600);
+    fireEvent.ended(theVideo());
+    fireEvent.click(screen.getByRole('button', { name: 'Assistir de novo' }));
+    expect(theVideo().currentTime).toBe(0);
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('group', { name: 'Fim da aula' })).toBeNull();
   });
 });

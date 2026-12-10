@@ -2,6 +2,7 @@
 import '@testing-library/jest-dom/vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ReactNode } from 'react';
 import { VideoPlayer } from './VideoPlayer';
 
 afterEach(() => {
@@ -14,7 +15,7 @@ afterEach(() => {
 
 function setup(startAt: number, autoPlay = false) {
   const onProgress = vi.fn();
-  render(<VideoPlayer src="/media/1" startAt={startAt} autoPlay={autoPlay} onProgress={onProgress} />);
+  render(<VideoPlayer lessonId={1} src="/media/1" startAt={startAt} autoPlay={autoPlay} onProgress={onProgress} />);
   const video = document.querySelector('video') as HTMLVideoElement;
   Object.defineProperty(video, 'currentTime', { writable: true, value: 0 });
   Object.defineProperty(video, 'duration', { writable: true, value: 600 });
@@ -46,7 +47,7 @@ describe('VideoPlayer', () => {
     const { video, onProgress } = setup(100);
     fireEvent.loadedMetadata(video);
     fireEvent.pause(video);
-    expect(onProgress).toHaveBeenCalledWith(97, 600);
+    expect(onProgress).toHaveBeenCalledWith(97, 600, 1);
     fireEvent.ended(video);
     expect(onProgress).toHaveBeenCalledTimes(2);
   });
@@ -245,3 +246,155 @@ describe('VideoPlayer: autoplay (?play=1)', () => {
   });
 });
 
+
+describe('VideoPlayer: troca de aula mantendo o <video>', () => {
+  type Opts = { lessonId: number; startAt?: number; autoPlay?: boolean; endCard?: (c: { replay: () => void }) => ReactNode };
+  const el = (o: Opts, onProgress: () => void) => (
+    <VideoPlayer lessonId={o.lessonId} src={`/media/${o.lessonId}`} startAt={o.startAt ?? 0} autoPlay={o.autoPlay} endCard={o.endCard} onProgress={onProgress} />
+  );
+  function mount(first: Opts = { lessonId: 1 }) {
+    const onProgress = vi.fn();
+    const view = render(el(first, onProgress));
+    const video = document.querySelector('video') as HTMLVideoElement;
+    Object.defineProperty(video, 'currentTime', { writable: true, value: 0 });
+    Object.defineProperty(video, 'duration', { writable: true, value: 600 });
+    Object.defineProperty(video, 'playbackRate', { writable: true, value: 1 });
+    return { video, onProgress, view, go: (o: Opts) => view.rerender(el(o, onProgress)) };
+  }
+
+  it('o elemento <video> é o mesmo nó DOM e só troca o src', () => {
+    const { video, go } = mount();
+    go({ lessonId: 2, startAt: 100 });
+    expect(document.querySelector('video')).toBe(video);
+    expect(video).toHaveAttribute('src', '/media/2');
+  });
+
+  it('antes de trocar, envia o progresso da aula anterior com os valores e o id dela', () => {
+    const { video, onProgress, go } = mount();
+    video.currentTime = 50;
+    fireEvent.timeUpdate(video);
+    video.currentTime = 0; // o navegador zera o ponto ao trocar o src
+    go({ lessonId: 2, startAt: 100 });
+    expect(onProgress).toHaveBeenCalledTimes(1);
+    expect(onProgress).toHaveBeenCalledWith(50, 600, 1);
+  });
+
+  it('não repete o envio quando a aula anterior já foi salva (pausa, fim)', () => {
+    const { video, onProgress, go } = mount();
+    video.currentTime = 600;
+    fireEvent.ended(video);
+    expect(onProgress).toHaveBeenCalledTimes(1);
+    go({ lessonId: 2 });
+    expect(onProgress).toHaveBeenCalledTimes(1);
+  });
+
+  it('não envia progresso da aula nova antes do loadedmetadata (evita gravar 0)', () => {
+    const { video, onProgress, go } = mount();
+    video.currentTime = 50;
+    fireEvent.pause(video);
+    onProgress.mockClear();
+    go({ lessonId: 2, startAt: 100 });
+    video.currentTime = 0;
+    fireEvent.timeUpdate(video);
+    fireEvent.pause(video);
+    fireEvent.ended(video);
+    expect(onProgress).not.toHaveBeenCalled();
+    fireEvent.loadedMetadata(video);
+    fireEvent.pause(video);
+    expect(onProgress).toHaveBeenCalledWith(97, 600, 2);
+  });
+
+  it('retoma a aula nova 3 s antes do ponto salvo; sem ponto salvo não mexe', () => {
+    const { video, go } = mount();
+    go({ lessonId: 2, startAt: 100 });
+    fireEvent.loadedMetadata(video);
+    expect(video.currentTime).toBe(97);
+    go({ lessonId: 3, startAt: 0 });
+    video.currentTime = 4;
+    fireEvent.loadedMetadata(video);
+    expect(video.currentTime).toBe(4);
+  });
+
+  it('reaplica velocidade, volume e mudo salvos na aula nova', () => {
+    localStorage.setItem('estudos.velocidade', '1.5');
+    localStorage.setItem('estudos.volume', '0.4');
+    localStorage.setItem('estudos.mudo', 'true');
+    const { video, go } = mount();
+    go({ lessonId: 2 });
+    video.playbackRate = 1; // o navegador volta a 1x ao trocar o src
+    video.volume = 1;
+    video.muted = false;
+    fireEvent.loadedMetadata(video);
+    expect(video.playbackRate).toBe(1.5);
+    expect(video.volume).toBeCloseTo(0.4);
+    expect(video.muted).toBe(true);
+    expect((screen.getByLabelText(/Velocidade/) as HTMLSelectElement).value).toBe('1.5');
+  });
+
+  it('a pílula de retomada reinicia para a aula nova', () => {
+    const { go } = mount({ lessonId: 1, startAt: 100 });
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar aviso' }));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    go({ lessonId: 2, startAt: 760 });
+    expect(screen.getByRole('status')).toHaveTextContent('Retomando de 12:37');
+    go({ lessonId: 3, startAt: 0 });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('aplica o autoPlay da aula nova', () => {
+    const { video, go } = mount();
+    const play = vi.fn().mockResolvedValue(undefined);
+    video.play = play;
+    go({ lessonId: 2, autoPlay: true });
+    fireEvent.loadedMetadata(video);
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+
+  it('o cartão de fim aparece ao terminar, some ao dar play e é reiniciado na aula nova', () => {
+    const cards: number[] = [];
+    const endCard = ({ replay }: { replay: () => void }) => {
+      cards.push(1);
+      return <button onClick={replay}>cartão</button>;
+    };
+    const { video, go } = mount({ lessonId: 1, endCard });
+    expect(screen.queryByText('cartão')).toBeNull();
+    fireEvent.ended(video);
+    expect(screen.getByText('cartão')).toBeInTheDocument();
+    fireEvent.play(video);
+    expect(screen.queryByText('cartão')).toBeNull();
+    fireEvent.ended(video);
+    expect(screen.getByText('cartão')).toBeInTheDocument();
+    go({ lessonId: 2, endCard });
+    expect(screen.queryByText('cartão')).toBeNull();
+  });
+
+  it('o cartão de fim também some ao buscar (seeking)', () => {
+    const endCard = () => <p>cartão</p>;
+    const { video } = mount({ lessonId: 1, endCard });
+    fireEvent.ended(video);
+    fireEvent.seeking(video);
+    expect(screen.queryByText('cartão')).toBeNull();
+  });
+
+  it('"replay" volta ao início e toca', () => {
+    const endCard = ({ replay }: { replay: () => void }) => <button onClick={replay}>de novo</button>;
+    const { video } = mount({ lessonId: 1, endCard });
+    const play = vi.fn().mockResolvedValue(undefined);
+    video.play = play;
+    video.currentTime = 600;
+    fireEvent.ended(video);
+    fireEvent.click(screen.getByText('de novo'));
+    expect(video.currentTime).toBe(0);
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('de novo')).toBeNull();
+  });
+
+  it('ao desmontar, envia o progresso com o id da aula carregada', () => {
+    const { video, onProgress, view, go } = mount();
+    go({ lessonId: 2, startAt: 100 });
+    fireEvent.loadedMetadata(video);
+    video.currentTime = 200;
+    view.unmount();
+    expect(onProgress).toHaveBeenLastCalledWith(200, 600, 2);
+  });
+});
