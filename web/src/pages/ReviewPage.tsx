@@ -1,37 +1,95 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import type { CourseTreeDto, TreeGroupDto, TreeLessonDto } from '../../../shared/dto';
 import { api } from '../api';
-import { GroupView } from '../components/GroupView';
+import { Button, buttonClassName } from '../components/Button';
+import { ErrorState } from '../components/ErrorState';
+import { Icon } from '../components/Icon';
+import { ReviewSummary } from '../components/ReviewSummary';
+import { ReviewTree } from '../components/ReviewTree';
+import { ReviewWarnings } from '../components/ReviewWarnings';
+import { Skeleton } from '../components/Skeleton';
+import { useToast } from '../components/Toast';
 import { usePageTitle } from '../hooks/usePageTitle';
+import '../styles/review.css';
 
-export function ReviewPage() {
-  const id = Number(useParams().id);
+function allLessons(g: TreeGroupDto): TreeLessonDto[] {
+  return [...g.lessons, ...g.groups.flatMap(allLessons)];
+}
+
+/** Aula do "Estudar": a primeira disponível ainda não concluída; senão, a primeira disponível. */
+function firstLesson(root: TreeGroupDto): TreeLessonDto | null {
+  const available = allLessons(root).filter((l) => !l.missing);
+  return available.find((l) => !l.completed) ?? available[0] ?? null;
+}
+
+function ReviewView({ course }: { course: CourseTreeDto }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['course', id], queryFn: () => api.course(id) });
+  const toast = useToast();
+  const id = course.id;
   const confirm = useMutation({
     mutationFn: () => api.confirm(id),
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['library'] });
+      await Promise.all([qc.invalidateQueries({ queryKey: ['library'] }), qc.invalidateQueries({ queryKey: ['course', id] })]);
+      toast.show({ message: 'Curso confirmado', tone: 'success' });
       navigate(`/curso/${id}`);
     },
+    onError: () => toast.show({ message: 'Não foi possível confirmar. Tente de novo.', tone: 'error' }),
   });
-  usePageTitle(q.data ? `Revisar: ${q.data.name}` : 'Revisão de curso');
-  if (q.isPending) return <p>Carregando…</p>;
-  if (q.isError) return <p role="alert">Não foi possível carregar o curso.</p>;
-  const c = q.data;
+  const first = firstLesson(course.root);
+  const confirmed = course.status === 'confirmado';
+
   return (
-    <section>
-      <Link to="/">← Cursos</Link>
-      <h1>Revisar: {c.name}</h1>
-      <p className="muted">Veja como o app interpretou a pasta. Confirmar só remove o selo "novo"; você pode estudar antes.</p>
-      {c.warnings.map((w) => (
-        <p key={w} role="status">⚠ {w}</p>
-      ))}
-      <button type="button" disabled={confirm.isPending || c.status === 'confirmado'} onClick={() => confirm.mutate()}>
-        Confirmar
-      </button>
-      <GroupView group={c.root} />
-    </section>
+    <div className="review">
+      <Link to="/" className="review-back">
+        <Icon name="arrow-left" size={18} /> Cursos
+      </Link>
+      <h1 className="review-title">Revisar: {course.name}</h1>
+      <p className="review-intro">Veja como as pastas foram interpretadas. Confirmar só remove o selo "Novo"; você pode estudar antes.</p>
+      <ReviewSummary root={course.root} />
+      <ReviewWarnings warnings={course.warnings} />
+      <ReviewTree root={course.root} />
+      <p className="review-help">
+        Algo errado? Ajuste com <code>npm run ajustes</code> e atualize a biblioteca.
+      </p>
+      <div className="review-actions">
+        {first ? (
+          <Link to={`/aula/${first.id}`} className={buttonClassName({ variant: 'secondary', block: true })}>
+            <Icon name="play" size={20} /> Estudar
+          </Link>
+        ) : null}
+        {confirmed ? (
+          <Button variant="primary" icon="check" disabled>
+            Já confirmado
+          </Button>
+        ) : (
+          <Button variant="primary" icon="check" loading={confirm.isPending} loadingLabel="Confirmando…" onClick={() => confirm.mutate()}>
+            Confirmar
+          </Button>
+        )}
+      </div>
+    </div>
   );
+}
+
+export function ReviewPage() {
+  const id = Number(useParams().id);
+  const q = useQuery({ queryKey: ['course', id], queryFn: () => api.course(id) });
+  usePageTitle(q.data ? `Revisar: ${q.data.name}` : 'Revisão de curso');
+  if (q.isPending) {
+    return (
+      <div className="review">
+        <Skeleton variant="text" width="60%" height={32} label="Carregando o curso…" />
+        <Skeleton height={72} />
+        <Skeleton height={160} />
+      </div>
+    );
+  }
+  if (q.isError) {
+    return (
+      <ErrorState title="Não foi possível carregar o curso" description="Verifique a conexão e tente de novo." onRetry={() => void q.refetch()} />
+    );
+  }
+  return <ReviewView course={q.data} />;
 }

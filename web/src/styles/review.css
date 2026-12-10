@@ -1,0 +1,57 @@
+/* Revisão de curso novo */
+.review { display: flex; flex-direction: column; gap: var(--sp-4); padding-bottom: calc(var(--actionbar-h) + env(safe-area-inset-bottom, 0px) + var(--sp-4)); }
+.review-back { align-self: flex-start; display: inline-flex; align-items: center; gap: var(--sp-1); min-height: var(--tap); color: var(--text-2); text-decoration: none; }
+.review-title { margin: 0; font-family: var(--font-serif); font-size: var(--fs-display); line-height: 1.15; overflow-wrap: anywhere; }
+.review-intro, .review-help { margin: 0; color: var(--text-2); }
+.review-h2 { margin: 0; font-size: var(--fs-h2); }
+
+.review-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: var(--sp-2); margin: 0; }
+.review-stat { display: flex; flex-direction: column; padding: var(--sp-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.review-stat-value { margin: 0; font-size: var(--fs-title); font-weight: 600; line-height: 1.1; }
+.review-stat-label { order: 1; color: var(--text-2); font-size: var(--fs-sm); }
+.review-stat-note { order: 2; margin: 0; color: var(--warn-text); font-size: var(--fs-xs); }
+
+.review-warnings { display: flex; flex-direction: column; gap: var(--sp-2); }
+.review-warning-title { margin: 0; font-weight: 600; }
+.review-warning-line { margin: var(--sp-1) 0 0; }
+.review-warning-line strong { display: block; font-size: var(--fs-sm); }
+
+.review-tree { display: flex; flex-direction: column; gap: var(--sp-2); }
+.review-tree-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
+.review-tree-actions { display: flex; gap: var(--sp-3); }
+.review-link-btn { min-height: var(--tap); padding: 0 var(--sp-1); background: none; border: 0; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; }
+
+.review-module { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.review-module .review-module { margin: var(--sp-2) 0 0 var(--sp-3); background: transparent; }
+.review-module-heading { margin: 0; font-size: var(--fs-body); }
+.review-module-toggle {
+  display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--tap);
+  padding: var(--sp-2) var(--sp-3); background: none; border: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.review-chevron { flex: none; color: var(--text-2); }
+.review-module-name { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.review-module-info { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-1) var(--sp-2); font-size: var(--fs-sm); color: var(--text-2); }
+.review-tag { padding: 0 var(--sp-2); background: var(--surface-2); border-radius: var(--radius-sm); }
+.review-module-body { padding: 0 var(--sp-3) var(--sp-3); }
+
+.review-lessons { list-style: none; margin: 0; padding: 0; }
+.review-lesson { display: flex; align-items: center; gap: var(--sp-2); min-height: 36px; font-size: var(--fs-sm); }
+.review-lesson-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.review-lesson-dur { flex: none; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.review-lesson-flag { display: inline-flex; align-items: center; color: var(--warn-text); font-size: var(--fs-xs); }
+.review-lesson.is-missing .review-lesson-title { color: var(--warn-text); }
+
+.review-actions { display: flex; gap: var(--sp-2); }
+.review-actions > * { flex: 1; }
+@media (max-width: 767px) {
+  .review-actions {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; min-height: var(--actionbar-h);
+    padding: var(--sp-2) max(var(--sp-3), env(safe-area-inset-right)) max(var(--sp-2), env(safe-area-inset-bottom)) max(var(--sp-3), env(safe-area-inset-left));
+    background: var(--surface); border-top: 1px solid var(--border); box-shadow: var(--shadow-bar);
+  }
+}
+@media (min-width: 768px) {
+  .review { padding-bottom: 0; }
+  .review-actions { justify-content: flex-start; }
+  .review-actions > * { flex: none; }
+}
