@@ -152,4 +152,12 @@ describe('ModuleSection', () => {
     const marks = Array.from(document.querySelectorAll('mark')).map((m) => m.textContent);
     expect(marks).toEqual(['Aula', 'Aula', 'Aula', 'Aula']);
   });
+
+  it('propaga o termo da busca aos materiais do módulo, destacando o nome do anexo', () => {
+    const { container, rerender } = render(<Harness group={modulo} inicial={[2]} highlight="APOSTILA" />);
+    expect(Array.from(container.querySelectorAll('.att-name mark')).map((m) => m.textContent)).toEqual(['Apostila']);
+    expect(screen.getByRole('link', { name: /Abrir Apostila\.pdf \(abre em nova aba\)/ })).toBeInTheDocument();
+    rerender(<Harness group={modulo} inicial={[2]} />);
+    expect(container.querySelector('.att-name mark')).toBeNull();
+  });
 });

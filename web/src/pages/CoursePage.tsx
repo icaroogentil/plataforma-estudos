@@ -259,7 +259,7 @@ function CourseView({ course }: { course: CourseTreeDto }) {
                   ))}
                 </ul>
               ) : null}
-              <AttachmentList attachments={visible.attachments} title="Materiais do curso" />
+              <AttachmentList attachments={visible.attachments} title="Materiais do curso" highlight={termo} />
               {visible.groups.map((g) => (
                 <ModuleSection
                   key={g.id}

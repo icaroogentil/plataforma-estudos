@@ -296,6 +296,19 @@ describe('CoursePage: buscar e filtrar', () => {
     expect(regiao()).toHaveTextContent('2 resultados');
   });
 
+  it('destaca com <mark> o termo no nome dos anexos do módulo e da raiz; sem busca não há <mark>', async () => {
+    const c = cursoBusca();
+    c.root.attachments = [{ id: 61, name: 'Guia Avançado.pdf', kind: 'pdf', size: 10 }];
+    abrir(c, biblioteca(3));
+    await screen.findByRole('searchbox', { name: 'Buscar neste curso' });
+    expect(document.querySelector('.att-name mark')).toBeNull();
+    await buscar('AVANCA');
+    const marcas = Array.from(document.querySelectorAll('.att-name mark')).map((m) => m.textContent);
+    expect(marcas).toEqual(['Avanç', 'Avanç']);
+    expect(screen.getByRole('link', { name: /Abrir Guia Avançado\.pdf \(abre em nova aba\)/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Abrir Apostila Avançada\.pdf \(abre em nova aba\)/ })).toBeInTheDocument();
+  });
+
   it('módulos abrem durante a busca sem tocar no salvo; ao limpar volta ao estado anterior', async () => {
     abrir(cursoBusca(), biblioteca(3));
     await screen.findByRole('searchbox', { name: 'Buscar neste curso' });

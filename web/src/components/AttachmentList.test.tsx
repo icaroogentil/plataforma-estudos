@@ -139,4 +139,22 @@ describe('AttachmentList', () => {
       expect(screen.getAllByRole('listitem')).toHaveLength(4);
     });
   });
+
+  describe('destaque da busca', () => {
+    const livro: TreeAttachmentDto = { id: 7, name: 'Apostila Avançada.pdf', kind: 'pdf', size: 10 };
+
+    it('destaca com <mark> o termo no nome (sem acento/maiúsculas) e mantém o nome acessível completo', () => {
+      const { container } = render(<AttachmentList title="Anexos" attachments={[livro]} highlight="AVANCADA" />);
+      expect(Array.from(container.querySelectorAll('mark')).map((m) => m.textContent)).toEqual(['Avançada']);
+      expect(container.querySelector('.att-name')).toHaveTextContent('Apostila Avançada.pdf');
+      expect(screen.getByRole('link', { name: /Abrir Apostila Avançada\.pdf \(abre em nova aba\)/ })).toBeInTheDocument();
+    });
+
+    it('sem termo (ou vazio) não há <mark>', () => {
+      const { container, rerender } = render(<AttachmentList title="Anexos" attachments={[livro]} />);
+      expect(container.querySelector('mark')).toBeNull();
+      rerender(<AttachmentList title="Anexos" attachments={[livro]} highlight="  " />);
+      expect(container.querySelector('mark')).toBeNull();
+    });
+  });
 });

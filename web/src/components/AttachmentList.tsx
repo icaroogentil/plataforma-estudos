@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { TreeAttachmentDto } from '../../../shared/dto';
 import { installExclusiveMedia } from '../exclusiveMedia';
 import { formatSize } from '../format';
+import { Highlight } from './Highlight';
 import { Icon, type IconName } from './Icon';
 
 type Subtype = 'pdf' | 'audio' | 'deck' | 'arquivo';
@@ -31,9 +32,11 @@ interface Props {
   title: string;
   /** Permite recolher a lista; começa recolhida no celular quando tem mais de 3 itens. */
   collapsible?: boolean;
+  /** Termo da busca: destaca com <mark> o trecho casado no nome do anexo. */
+  highlight?: string;
 }
 
-function Row({ a }: { a: TreeAttachmentDto }) {
+function Row({ a, highlight }: { a: TreeAttachmentDto; highlight?: string }) {
   const [playing, setPlaying] = useState(false);
   const sub = subtype(a);
   const href = `/files/${a.id}`;
@@ -68,7 +71,9 @@ function Row({ a }: { a: TreeAttachmentDto }) {
         <Icon name={ICONE[sub]} size={20} />
       </span>
       <div className="att-main">
-        <span className="att-name">{a.name}</span>
+        <span className="att-name">
+          <Highlight text={a.name} query={highlight} />
+        </span>
         <span className="att-meta">
           {ROTULO[sub]} · {tamanho(a.size)}
         </span>
@@ -82,7 +87,7 @@ function Row({ a }: { a: TreeAttachmentDto }) {
   );
 }
 
-export function AttachmentList({ attachments, title, collapsible = false }: Props) {
+export function AttachmentList({ attachments, title, collapsible = false, highlight }: Props) {
   const [open, setOpen] = useState(() => !(collapsible && startsCollapsed(attachments.length)));
   const hasAudio = attachments.some((a) => a.kind === 'audio');
   useEffect(() => (hasAudio ? installExclusiveMedia() : undefined), [hasAudio]);
@@ -107,7 +112,7 @@ export function AttachmentList({ attachments, title, collapsible = false }: Prop
       {open ? (
         <ul id={bodyId} className="att-list">
           {attachments.map((a) => (
-            <Row key={a.id} a={a} />
+            <Row key={a.id} a={a} highlight={highlight} />
           ))}
         </ul>
       ) : null}

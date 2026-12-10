@@ -14,7 +14,7 @@ interface ModuleSectionProps {
   /** Aula para continuar (destacada). */
   currentLessonId?: number;
   depth?: number;
-  /** Termo da busca, repassado às linhas de aula. */
+  /** Termo da busca, repassado às linhas de aula e aos anexos. */
   highlight?: string;
   /** Índice da árvore COMPLETA: com a árvore filtrada, números e contagens continuam os do original. */
   index?: TreeIndex;
@@ -108,7 +108,11 @@ export function ModuleSection({ group, isOpen, onToggle, currentLessonId, depth 
               index={index}
             />
           ))}
-          <AttachmentList attachments={group.attachments} title={onlyFiles ? 'Materiais' : 'Materiais do módulo'} />
+          <AttachmentList
+            attachments={group.attachments}
+            title={onlyFiles ? 'Materiais' : 'Materiais do módulo'}
+            highlight={highlight}
+          />
         </div>
       ) : null}
     </section>
