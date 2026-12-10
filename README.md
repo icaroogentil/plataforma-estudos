@@ -179,7 +179,12 @@ tailscale serve reset
 
 ### Instalar como app
 
-O site pode ser instalado na tela inicial (tela cheia, sem a barra do navegador). No iPhone, abra a URL no Safari e use Compartilhar, depois **Adicionar à Tela de Início**. No Android, abra no Chrome e use o menu, depois **Instalar app**. A instalação exige HTTPS, que o `tailscale serve` já fornece.
+O site pode ser instalado como app (tela cheia, sem a barra do navegador). A instalação exige HTTPS, que o `tailscale serve` já fornece.
+
+- **iPhone:** abra a URL no **Safari** e use Compartilhar, depois **Adicionar à Tela de Início**.
+- **Android:** **instale pelo Chrome.** Abra a URL no Chrome, toque no menu (⋮) e escolha **Instalar app**. Se a janela oferecer "Criar atalho" e "Instalar", escolha **Instalar**.
+
+> **Importante no Android:** outros navegadores, como o Samsung Internet, só criam um **atalho** na tela inicial. O atalho funciona, mas não é um app instalado: ele **não aparece na gaveta de aplicativos** nem em Configurações > Aplicativos. Se o app instalado não aparecer na gaveta de um celular Samsung, remova o atalho, instale de novo **pelo Chrome** e, se precisar, procure "Estudos" na busca da gaveta ou reinicie o celular para o launcher atualizar.
 
 No iPhone, o app instalado guarda armazenamento separado do Safari: preferências como tema e velocidade não são compartilhadas entre os dois. O progresso das aulas fica no servidor e continua o mesmo.
 
