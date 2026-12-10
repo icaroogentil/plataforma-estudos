@@ -19,10 +19,7 @@ main { max-width: 1200px; margin: 0 auto; padding: var(--sp-4); }
 .attachments li { margin: 0.4rem 0; }
 .attachments audio { display: block; width: 100%; max-width: 420px; }
 .size { color: var(--text-3); font-size: 0.8rem; margin-left: 0.5rem; }
-.lesson-layout { display: grid; gap: 1.5rem; grid-template-columns: 1fr; }
-@media (min-width: 900px) { .lesson-layout { grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); } }
 .player video { width: 100%; max-height: 70vh; background: #000; border-radius: 8px; }
-.lesson-nav { display: flex; gap: 0.75rem; flex-wrap: wrap; margin: 0.75rem 0; align-items: center; }
 [role='alert'] { color: var(--danger); }
 .theme-menu { position: relative; }
 .theme-menu-btn { width: var(--tap); padding: 0; display: inline-flex; align-items: center; justify-content: center; border-color: transparent; background: transparent; }

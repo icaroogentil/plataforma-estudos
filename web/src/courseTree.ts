@@ -163,3 +163,17 @@ export function filterTree(root: TreeGroupDto, { texto, ocultarConcluidas }: Tre
   const r = walk(root);
   return r ?? { ...root, lessons: [], attachments: [], groups: [] };
 }
+
+/** Marca/desmarca uma aula na árvore sem mutá-la (atualização otimista do cache). Id inexistente devolve a mesma árvore. */
+export function setLessonCompleted(root: TreeGroupDto, id: number, completed: boolean): TreeGroupDto {
+  const walk = (g: TreeGroupDto): TreeGroupDto => {
+    const i = g.lessons.findIndex((l) => l.id === id);
+    if (i >= 0) {
+      const lessons = g.lessons.map((l, j) => (j === i ? { ...l, completed } : l));
+      return { ...g, lessons };
+    }
+    const groups = g.groups.map(walk);
+    return groups.some((x, j) => x !== g.groups[j]) ? { ...g, groups } : g;
+  };
+  return walk(root);
+}

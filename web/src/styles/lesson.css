@@ -1,0 +1,99 @@
+/* Tela de aula: duas colunas no desktop, uma coluna + barra de ações fixa no celular. Só tokens. */
+.lesson-page { max-width: 1400px; margin: 0 auto; }
+.lesson-layout { display: grid; gap: var(--sp-5); grid-template-columns: minmax(0, 1fr); align-items: start; }
+.lesson-main { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
+
+.lesson-player { background: var(--player-bg); border-radius: var(--radius-md); overflow: hidden; }
+.lesson-player .player { margin: 0; }
+.lesson-player .player video { display: block; width: 100%; max-height: none; aspect-ratio: 16 / 9; background: var(--player-bg); border-radius: 0; }
+.lesson-player .banner { border-radius: 0; }
+
+.lesson-head { display: flex; flex-direction: column; gap: var(--sp-1); }
+.lesson-eyebrow { margin: 0; color: var(--text-2); font-size: var(--fs-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.lesson-title { margin: 0; font-family: var(--font-serif); font-size: var(--fs-title); line-height: 1.25; color: var(--text); }
+.lesson-meta { margin: 0; color: var(--text-3); font-size: var(--fs-sm); }
+
+/* Ações: um só conjunto de elementos; layout em linha por padrão */
+.lesson-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.lesson-actions .btn { text-decoration: none; }
+.la-short { display: none; }
+
+.lesson-loading { display: flex; flex-direction: column; gap: var(--sp-3); }
+.lesson-skeleton-video { width: 100%; aspect-ratio: 16 / 9; }
+
+/* ===== Lateral (desktop) ===== */
+.outline {
+  position: sticky; top: calc(var(--topbar-h) + var(--sp-4));
+  display: flex; flex-direction: column; gap: var(--sp-2);
+  max-height: calc(100dvh - var(--topbar-h) - var(--sp-5));
+  padding: var(--sp-3); overflow: hidden;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
+}
+.outline-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.outline-title { margin: 0; font-size: var(--fs-h2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.outline-toggle { flex: none; width: var(--tap); height: var(--tap); padding: 0; display: inline-flex; align-items: center; justify-content: center; border-color: transparent; background: transparent; margin-left: auto; }
+.outline-stats { margin: 0; color: var(--text-2); font-size: var(--fs-sm); }
+.outline-body { overflow-y: auto; overscroll-behavior: contain; margin: 0 calc(var(--sp-3) * -1); padding: 0 var(--sp-2); }
+.outline-list { list-style: none; margin: 0; padding: 0; }
+.outline-group > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: 40px; padding: 0 var(--sp-2); cursor: pointer; font-weight: 600; }
+.outline-group-count { color: var(--text-3); font-size: var(--fs-sm); font-weight: 400; }
+.outline-group .outline-group { margin-left: var(--sp-3); }
+
+.outline-row {
+  display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: var(--sp-3);
+  min-height: 40px; padding: var(--sp-1) var(--sp-2); border-radius: var(--radius-sm);
+  color: var(--text); text-decoration: none; font-size: var(--fs-sm);
+}
+@media (hover: hover) { .outline-row:hover { background: var(--surface-2); } }
+.outline-row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.outline-row-dur { color: var(--text-3); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.outline-row-icon { color: var(--border-strong); }
+.outline-row-done .outline-row-icon, .outline-row-current .outline-row-icon { color: var(--accent); }
+.outline-row-missing .outline-row-icon { color: var(--warn-icon); }
+.outline-row[aria-current='page'] { background: var(--accent-soft); color: var(--accent-soft-text); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+.outline-row[aria-current='page'] .outline-row-dur { color: var(--text-meta-on-soft); }
+
+.outline[data-collapsed='true'] { padding: var(--sp-1); width: fit-content; justify-self: end; }
+
+/* ===== Neste módulo (celular) ===== */
+.this-module { display: flex; flex-direction: column; gap: var(--sp-2); }
+.this-module-title { margin: 0; font-size: var(--fs-h2); }
+.this-module .outline-row { min-height: 48px; }
+.this-module-more { align-self: flex-start; min-height: var(--tap); background: transparent; border-color: transparent; color: var(--accent); font-weight: 500; }
+.this-module-all { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: var(--tap); color: var(--accent); font-weight: 500; text-decoration: none; }
+
+/* ===== Desktop ===== */
+@media (min-width: 900px) {
+  .lesson-layout { grid-template-columns: minmax(0, 1fr) var(--sidebar-w); }
+  .lesson-layout:has(.outline[data-collapsed='true']) { grid-template-columns: minmax(0, 1fr) auto; }
+  .lesson-player .player video { max-height: calc(100dvh - 220px); margin: 0 auto; }
+}
+
+/* ===== Celular ===== */
+@media (max-width: 767px) {
+  /* o vídeo sangra até as bordas da tela */
+  .lesson-player { margin: calc(var(--sp-4) * -1) calc(var(--page-x) * -1) 0; border-radius: 0; }
+  .lesson-page { padding-bottom: calc(var(--actionbar-h) + env(safe-area-inset-bottom) + var(--sp-4)); }
+
+  .lesson-actions {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; flex-wrap: nowrap; gap: var(--sp-2);
+    min-height: var(--actionbar-h);
+    padding: var(--sp-2) max(var(--sp-3), env(safe-area-inset-right)) max(var(--sp-2), env(safe-area-inset-bottom)) max(var(--sp-3), env(safe-area-inset-left));
+    background: var(--surface); border-top: 1px solid var(--border); box-shadow: var(--shadow-bar);
+  }
+  .la-prev, .la-next { flex: none; width: 48px; min-height: 48px; padding: 0; justify-content: center; }
+  .la-toggle { flex: 1; min-height: 48px; }
+  .la-text, .la-long { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .la-short { display: inline; }
+}
+
+/* ===== Paisagem no celular: vídeo ocupa a altura útil; o resto rola abaixo ===== */
+@media (orientation: landscape) and (max-height: 500px) {
+  .app-header { display: none; }
+  .lesson-actions { position: static; border: 0; box-shadow: none; padding: 0; background: transparent; }
+  .lesson-page { padding-bottom: 0; }
+  .lesson-player { margin: calc(var(--sp-4) * -1) calc(var(--page-x) * -1) 0; border-radius: 0; display: flex; justify-content: center; }
+  .lesson-player .player video { height: 100dvh; width: auto; max-width: 100%; max-height: none; aspect-ratio: auto; }
+  .lesson-layout { grid-template-columns: minmax(0, 1fr); }
+  .outline { display: none; }
+}

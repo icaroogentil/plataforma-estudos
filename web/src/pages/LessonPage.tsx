@@ -1,16 +1,44 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import type { LessonDetailDto } from '../../../shared/dto';
+import { useParams } from 'react-router-dom';
+import type { CourseTreeDto, LessonDetailDto } from '../../../shared/dto';
 import { api } from '../api';
 import { AttachmentList } from '../components/AttachmentList';
-import { GroupView } from '../components/GroupView';
+import { Banner } from '../components/Banner';
+import { CourseOutline } from '../components/CourseOutline';
+import { ErrorState } from '../components/ErrorState';
+import { LessonActions } from '../components/LessonActions';
+import { Skeleton } from '../components/Skeleton';
+import { useToast } from '../components/Toast';
 import { VideoPlayer } from '../components/VideoPlayer';
+import { findLesson, lessonPosition, remainingSec, setLessonCompleted } from '../courseTree';
+import { formatDuration } from '../format';
 import { usePageTitle } from '../hooks/usePageTitle';
+
+function formatRemaining(seconds: number, unknown: boolean): string {
+  const min = Math.max(1, Math.round(seconds / 60));
+  const h = Math.floor(min / 60);
+  const txt = h > 0 ? `${h} h ${String(min % 60).padStart(2, '0')} min` : `${min} min`;
+  return `${unknown ? 'Pelo menos ' : 'Faltam '}${txt}${unknown ? ' restantes' : ''} no módulo`;
+}
+
+/** Aplica (ou desfaz) a conclusão nos caches da aula e do curso, sem esperar o servidor. */
+function applyCompleted(qc: ReturnType<typeof useQueryClient>, lessonId: number, courseId: number, completed: boolean) {
+  qc.setQueryData<LessonDetailDto>(['lesson', lessonId], (old) => (old ? { ...old, completed } : old));
+  qc.setQueryData<CourseTreeDto>(['course', courseId], (old) => {
+    if (!old) return old;
+    const before = findLesson(old.root, lessonId)?.lesson.completed;
+    if (before === undefined || before === completed) return old;
+    const completedLessons = Math.max(0, old.completedLessons + (completed ? 1 : -1));
+    const percent = old.totalLessons > 0 ? (completedLessons * 100) / old.totalLessons : old.percent;
+    return { ...old, root: setLessonCompleted(old.root, lessonId, completed), completedLessons, percent };
+  });
+}
 
 export function LessonPage() {
   const id = Number(useParams().id);
   const qc = useQueryClient();
+  const toast = useToast();
   const lessonQ = useQuery({ queryKey: ['lesson', id], queryFn: () => api.lesson(id) });
   const courseId = lessonQ.data?.courseId;
   const courseQ = useQuery({
@@ -22,8 +50,24 @@ export function LessonPage() {
   const [saveFailed, setSaveFailed] = useState(false);
   usePageTitle(lessonQ.data?.title ?? 'Aula', lessonQ.data?.courseName);
 
-  if (lessonQ.isPending) return <p>Carregando…</p>;
-  if (lessonQ.isError) return <p role="alert">Não foi possível carregar a aula.</p>;
+  if (lessonQ.isPending) {
+    return (
+      <div className="lesson-page lesson-loading" aria-busy="true">
+        <Skeleton label="Carregando aula…" height="auto" className="lesson-skeleton-video" />
+        <Skeleton variant="text" width="40%" />
+        <Skeleton variant="text" width="70%" height={28} />
+      </div>
+    );
+  }
+  if (lessonQ.isError) {
+    return (
+      <ErrorState
+        title="Não foi possível carregar a aula"
+        description="Confira a conexão com o servidor e tente de novo."
+        onRetry={() => void lessonQ.refetch()}
+      />
+    );
+  }
   const lesson = lessonQ.data;
 
   const save = async (pos: number, dur: number, completed?: boolean) => {
@@ -41,53 +85,84 @@ export function LessonPage() {
   };
 
   const toggleCompleted = async () => {
+    const want = !lesson.completed;
     const own = last.current.lessonId === lesson.id;
     const pos = (own && last.current.pos) || lesson.positionSec;
     const dur = (own && last.current.dur) || lesson.durationSec || 0;
-    await save(pos, dur, !lesson.completed);
-    await qc.invalidateQueries({ queryKey: ['course', lesson.courseId] });
+    // Evita que uma busca em andamento sobrescreva a atualização otimista.
+    await Promise.all([
+      qc.cancelQueries({ queryKey: ['lesson', lesson.id] }),
+      qc.cancelQueries({ queryKey: ['course', lesson.courseId] }),
+    ]);
+    applyCompleted(qc, lesson.id, lesson.courseId, want);
+    try {
+      const p = await api.saveProgress(lesson.id, { positionSec: pos, durationSec: dur, completed: want });
+      applyCompleted(qc, lesson.id, lesson.courseId, p.completed);
+      setSaveFailed(false);
+      void qc.invalidateQueries({ queryKey: ['course', lesson.courseId] });
+      void qc.invalidateQueries({ queryKey: ['library'] });
+    } catch {
+      applyCompleted(qc, lesson.id, lesson.courseId, !want);
+      toast.show({ message: 'Não foi possível salvar. A conclusão da aula não foi alterada.', tone: 'error' });
+    }
   };
 
   const startAt =
     lesson.completed && lesson.durationSec && lesson.positionSec >= 0.9 * lesson.durationSec ? 0 : lesson.positionSec;
 
+  const tree = courseQ.data?.root;
+  const pos = tree ? lessonPosition(tree, lesson.id) : null;
+  const found = tree ? findLesson(tree, lesson.id) : null;
+  const moduleName = pos?.module?.name ?? lesson.groupName;
+  const context = pos ? `${moduleName} · Aula ${pos.indexInModule} de ${pos.totalInModule}` : lesson.groupName;
+  const rem = tree && found ? remainingSec(found.module ?? tree) : null;
+  const nextTitle = tree && lesson.nextId ? findLesson(tree, lesson.nextId)?.lesson.title : undefined;
+  const watched =
+    !lesson.completed && lesson.durationSec && lesson.positionSec > 0
+      ? Math.min(100, Math.round((lesson.positionSec * 100) / lesson.durationSec))
+      : null;
+  const meta = [
+    lesson.durationSec ? formatDuration(lesson.durationSec) : null,
+    lesson.completed ? 'Concluída' : watched !== null ? `${watched}% assistido` : null,
+    rem && (rem.seconds > 0 || rem.unknown) ? formatRemaining(rem.seconds, rem.unknown) : null,
+  ].filter(Boolean);
+
   return (
-    <div>
-      <p>
-        <Link to={`/curso/${lesson.courseId}`}>← {lesson.courseName}</Link> · <span className="muted">{lesson.groupName}</span>
-      </p>
+    <div className="lesson-page">
       <div className="lesson-layout">
-        <div>
-          <h1>{lesson.title}</h1>
-          {lesson.missing ? (
-            <p role="alert">O arquivo desta aula não foi encontrado na pasta.</p>
-          ) : (
-            <VideoPlayer
-              key={lesson.id}
-              src={`/media/${lesson.id}`}
-              startAt={startAt}
-              onProgress={(pos, dur) => {
-                last.current = { lessonId: lesson.id, pos, dur };
-                void save(pos, dur);
-              }}
-            />
-          )}
-          {saveFailed ? <p role="alert">Não foi possível salvar o progresso.</p> : null}
-          <div className="lesson-nav">
-            {lesson.prevId ? <Link to={`/aula/${lesson.prevId}`}>← Anterior</Link> : null}
-            <button type="button" onClick={() => void toggleCompleted()}>
-              {lesson.completed ? 'Desmarcar como concluída' : 'Marcar como concluída'}
-            </button>
-            {lesson.nextId ? <Link to={`/aula/${lesson.nextId}`}>Próxima →</Link> : null}
+        <div className="lesson-main">
+          <div className="lesson-player">
+            {lesson.missing ? (
+              <Banner tone="warn">O arquivo desta aula não foi encontrado na pasta.</Banner>
+            ) : (
+              <VideoPlayer
+                key={lesson.id}
+                src={`/media/${lesson.id}`}
+                startAt={startAt}
+                onProgress={(p, d) => {
+                  last.current = { lessonId: lesson.id, pos: p, dur: d };
+                  void save(p, d);
+                }}
+              />
+            )}
           </div>
+          <header className="lesson-head">
+            <p className="lesson-eyebrow">{context}</p>
+            <h1 className="lesson-title">{lesson.title}</h1>
+            {meta.length > 0 ? <p className="lesson-meta">{meta.join(' · ')}</p> : null}
+          </header>
+          {saveFailed ? <Banner tone="danger">Não foi possível salvar o progresso.</Banner> : null}
+          <LessonActions
+            completed={lesson.completed}
+            prevId={lesson.prevId}
+            nextId={lesson.nextId}
+            nextTitle={nextTitle}
+            onToggle={() => void toggleCompleted()}
+          />
           <AttachmentList attachments={lesson.attachments} title="Anexos da aula" />
           <AttachmentList attachments={lesson.groupAttachments} title="Materiais do módulo" />
         </div>
-        {courseQ.data ? (
-          <aside>
-            <GroupView group={courseQ.data.root} currentLessonId={lesson.id} />
-          </aside>
-        ) : null}
+        {courseQ.data ? <CourseOutline course={courseQ.data} currentLessonId={lesson.id} /> : null}
       </div>
     </div>
   );

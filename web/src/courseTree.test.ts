@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TreeGroupDto, TreeLessonDto } from '../../shared/dto';
-import { filterTree, findLesson, groupStats, lessonPosition, moduleSegments, remainingSec } from './courseTree';
+import { filterTree, findLesson, groupStats, lessonPosition, moduleSegments, remainingSec, setLessonCompleted } from './courseTree';
 
 let nextId = 1;
 const lesson = (title: string, o: Partial<TreeLessonDto> = {}): TreeLessonDto => ({
@@ -164,5 +164,29 @@ describe('filterTree', () => {
     filterTree(t.root, { texto: 'sub', ocultarConcluidas: true });
     expect(t.root.groups).toHaveLength(3);
     expect(t.m1.lessons).toHaveLength(2);
+  });
+});
+
+describe('setLessonCompleted', () => {
+  const mk = (id: number, completed: boolean) => ({ id, title: `A${id}`, durationSec: 60, positionSec: 0, completed, missing: false, warnings: [] });
+  const root = {
+    id: 1, name: 'R', kind: 'normal' as const, attachments: [],
+    lessons: [mk(1, false)],
+    groups: [{ id: 2, name: 'M', kind: 'normal' as const, attachments: [], groups: [], lessons: [mk(2, false), mk(3, true)] }],
+  };
+
+  it('marca a aula em qualquer nível sem mutar a árvore original', () => {
+    const next = setLessonCompleted(root, 2, true);
+    expect(next.groups[0].lessons[0].completed).toBe(true);
+    expect(root.groups[0].lessons[0].completed).toBe(false);
+    expect(next.lessons[0]).toBe(root.lessons[0]);
+  });
+
+  it('desmarca', () => {
+    expect(setLessonCompleted(root, 3, false).groups[0].lessons[1].completed).toBe(false);
+  });
+
+  it('id inexistente devolve a mesma árvore', () => {
+    expect(setLessonCompleted(root, 99, true)).toBe(root);
   });
 });

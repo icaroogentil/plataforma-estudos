@@ -1,9 +1,16 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
-import { renderApp, renderRoute } from '../test-utils';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ToastProvider } from '../components/Toast';
+import { renderRoute as renderPlain } from '../test-utils';
 import { LessonPage } from './LessonPage';
+
+// A página usa useToast: monta dentro do ToastProvider, como no App.
+const renderRoute = (el: ReactElement, path: string, url: string) =>
+  renderPlain(<ToastProvider>{el}</ToastProvider>, path, url);
+const renderApp = (el: ReactElement, url: string) => renderRoute(el, '/aula/:id', url);
 
 const lesson = {
   id: 2,
@@ -159,5 +166,145 @@ describe('LessonPage', () => {
     setVideo(video, 0, 600);
     fireEvent.loadedMetadata(video);
     expect(video.currentTime).toBe(577);
+  });
+});
+
+const l = (id: number, o: Record<string, unknown> = {}) => ({
+  id, title: `Aula ${id}`, durationSec: 600, positionSec: 0, completed: false, missing: false, warnings: [], ...o,
+});
+const fullCourse = {
+  ...course,
+  totalLessons: 5,
+  root: {
+    id: 1, name: 'Curso Exemplo', kind: 'normal', attachments: [], lessons: [],
+    groups: [
+      { id: 10, name: 'Módulo 01', kind: 'normal', attachments: [], groups: [], lessons: [l(1), l(2), l(3)] },
+      { id: 20, name: 'Módulo 02', kind: 'normal', attachments: [], groups: [], lessons: [l(4), l(5)] },
+    ],
+  },
+};
+
+function stubFull(opts: { lesson?: Record<string, unknown>; putFails?: boolean; lessonFailsOnce?: boolean } = {}) {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  let lessonFailures = opts.lessonFailsOnce ? 1 : 0;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, init });
+      const ok = (body: unknown) => ({ ok: true, status: 200, statusText: 'OK', json: async () => body });
+      const bad = (status: number) => ({ ok: false, status, statusText: 'Erro', json: async () => ({}) });
+      if (url === '/api/lessons/2') {
+        if (lessonFailures > 0) {
+          lessonFailures -= 1;
+          return bad(500);
+        }
+        return ok({ ...lesson, title: 'Aula 2', ...opts.lesson });
+      }
+      if (url === '/api/courses/5') return ok(fullCourse);
+      if (url === '/api/progress/2') return opts.putFails ? bad(500) : ok({ positionSec: 120, durationSec: 600, completed: true });
+      return bad(404);
+    }),
+  );
+  return calls;
+}
+
+function stubMatchMedia(matches: boolean) {
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches, addEventListener: () => {}, removeEventListener: () => {} })));
+}
+
+describe('LessonPage: layout', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('mostra o contexto "Módulo 01 · Aula 2 de 3" calculado pela árvore do curso', async () => {
+    stubFull();
+    renderRoute(<LessonPage />, '/aula/:id', '/aula/2');
+    expect(await screen.findByText('Módulo 01 · Aula 2 de 3')).toBeInTheDocument();
+  });
+
+  it('Anterior desabilitado na primeira aula e Próxima na última', async () => {
+    stubFull({ lesson: { prevId: null, nextId: 3 } });
+    const a = renderRoute(<LessonPage />, '/aula/:id', '/aula/2');
+    expect(await screen.findByRole('button', { name: /Anterior/ })).toBeDisabled();
+    expect(screen.getByRole('link', { name: /Próxima/ })).toBeInTheDocument();
+    a.unmount();
+    stubFull({ lesson: { prevId: 1, nextId: null } });
+    renderRoute(<LessonPage />, '/aula/:id', '/aula/2');
+    expect(await screen.findByRole('button', { name: /Próxima/ })).toBeDisabled();
+    expect(screen.getByRole('link', { name: /Anterior/ })).toBeInTheDocument();
+  });
+
+  it('Concluir é otimista: a aula e a lateral mudam antes de o PUT responder', async () => {
+    stubMatchMedia(true);
+    let release: (v: unknown) => void = () => {};
+    const gate = new Promise((r) => (release = r));
+    const calls = stubFull();
+    const base = globalThis.fetch as unknown as (u: string, i?: RequestInit) => Promise<unknown>;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/progress/2') {
+        calls.push({ url, init });
+        await gate;
+      }
+      return base(url, init);
+    }));
+    renderRoute(<LessonPage />, '/aula/:id', '/aula/2');
+    fireEvent.click(await screen.findByRole('button', { name: 'Marcar como concluída' }));
+    // PUT ainda pendente, e a interface já mudou
+    expect(await screen.findByRole('button', { name: 'Desmarcar como concluída' })).toBeInTheDocument();
+    const lateral = screen.getByRole('complementary', { name: 'Conteúdo do curso' });
+    expect(within(lateral).getByRole('link', { name: /Concluída: Aula 2/ })).toBeInTheDocument();
+    release(undefined);
+  });
+
+  it('se o PUT falha, reverte o Concluir e avisa', async () => {
+    stubMatchMedia(true);
+    stubFull({ putFails: true });
+    renderRoute(<LessonPage />, '/aula/:id', '/aula/2');
+    fireEvent.click(await screen.findByRole('button', { name: 'Marcar como concluída' }));
+    expect(await screen.findByText(/Não foi possível salvar/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Marcar como concluída' })).toBeInTheDocument();
+    const lateral = screen.getByRole('complementary', { name: 'Conteúdo do curso' });
+    expect(within(lateral).queryByRole('link', { name: /Concluída: Aula 2/ })).toBeNull();
+  });
+
+  it('desktop: a lateral marca a aula atual com aria-current', async () => {
+    stubMatchMedia(true);
+    stubFull();
+    renderRoute(<LessonPage />, '/aula/:id', '/aula/2');
+    const lateral = await screen.findByRole('complementary', { name: 'Conteúdo do curso' });
+    const atual = await within(lateral).findByRole('link', { name: /Aula 2/ });
+    expect(atual).toHaveAttribute('aria-current', 'page');
+    expect(within(lateral).queryByRole('region', { name: 'Neste módulo' })).toBeNull();
+  });
+
+  it('celular: "Neste módulo" lista só as aulas do módulo e não há lateral', async () => {
+    stubMatchMedia(false);
+    stubFull();
+    renderRoute(<LessonPage />, '/aula/:id', '/aula/2');
+    const sec = await screen.findByRole('region', { name: 'Neste módulo' });
+    expect(within(sec).getByRole('link', { name: /Aula 3/ })).toBeInTheDocument();
+    expect(within(sec).queryByRole('link', { name: /Aula 4/ })).toBeNull();
+    expect(screen.queryByRole('complementary', { name: 'Conteúdo do curso' })).toBeNull();
+  });
+
+  it('erro ao carregar mostra ErrorState e "Tentar de novo" refaz a consulta', async () => {
+    const calls = stubFull({ lessonFailsOnce: true });
+    renderRoute(<LessonPage />, '/aula/:id', '/aula/2');
+    expect(await screen.findByText('Não foi possível carregar a aula')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Aula 2' })).toBeInTheDocument();
+    expect(calls.filter((c) => c.url === '/api/lessons/2')).toHaveLength(2);
+  });
+
+  it('carregando mostra um esqueleto com status', () => {
+    stubFull();
+    renderRoute(<LessonPage />, '/aula/:id', '/aula/2');
+    expect(screen.getByText('Carregando aula…')).toBeInTheDocument();
+  });
+
+  it('aula com arquivo ausente mostra aviso no lugar do player', async () => {
+    stubFull({ lesson: { missing: true } });
+    renderRoute(<LessonPage />, '/aula/:id', '/aula/2');
+    expect(await screen.findByText(/arquivo desta aula não foi encontrado/)).toBeInTheDocument();
+    expect(document.querySelector('video')).toBeNull();
   });
 });
