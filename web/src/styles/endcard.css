@@ -1,0 +1,41 @@
+/* Cartão de fim do vídeo: cobre a área do vídeo, deixando livre a faixa dos controles nativos. Só tokens. */
+.endcard {
+  position: absolute; inset: 0 0 56px 0; z-index: 1;
+  display: flex; align-items: center; justify-content: center; padding: var(--sp-4);
+  background: var(--overlay); color: var(--on-overlay); overflow: auto;
+}
+.endcard-body { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); max-width: 32rem; width: 100%; }
+.endcard-ended { margin: 0; font-size: var(--fs-sm); opacity: .85; }
+.endcard-eyebrow { margin: 0; font-size: var(--fs-xs); letter-spacing: .06em; text-transform: uppercase; opacity: .85; }
+.endcard-title { margin: 0; font-size: var(--fs-h2); font-weight: 600; line-height: 1.3; }
+.endcard-sub { margin: 0; font-size: var(--fs-sm); opacity: .9; }
+.endcard-dur { font-weight: 400; opacity: .85; font-variant-numeric: tabular-nums; }
+
+.endcard-count { margin: var(--sp-1) 0; display: inline-flex; align-items: center; gap: var(--sp-3); font-size: var(--fs-sm); }
+.endcard-ring { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; }
+.endcard-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.endcard-ring circle { fill: none; stroke-width: 3; }
+.endcard-ring-bg { stroke: var(--on-overlay); opacity: .25; }
+.endcard-ring-fg { stroke: var(--on-overlay); stroke-dasharray: 100; stroke-dashoffset: 0; animation: endcard-ring 8s linear forwards; }
+.endcard-num { font-weight: 600; font-variant-numeric: tabular-nums; }
+@keyframes endcard-ring { to { stroke-dashoffset: 100; } }
+
+.endcard-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-1); }
+/* Os botões secundário e fantasma usam cores do tema; sobre o fundo escuro do cartão, usam as do overlay. */
+.endcard .btn-secondary, .endcard .btn-ghost { color: var(--on-overlay); border-color: var(--on-overlay); background: transparent; }
+.endcard .btn-ghost { border-color: transparent; }
+.endcard .btn-secondary:hover:not(:disabled), .endcard .btn-ghost:hover:not(:disabled) { background: rgb(255 255 255 / .12); }
+.endcard .btn:focus-visible, .endcard a:focus-visible { outline: 2px solid var(--on-overlay); outline-offset: 2px; }
+
+.endcard-switch { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); margin-top: var(--sp-1); font-size: var(--fs-sm); cursor: pointer; }
+.endcard-switch input { width: 20px; height: 20px; accent-color: var(--accent); cursor: pointer; }
+.endcard-switch input:focus-visible { outline: 2px solid var(--on-overlay); outline-offset: 2px; }
+
+@media (max-width: 767px) {
+  .endcard { padding: var(--sp-3); gap: var(--sp-2); }
+}
+
+/* Movimento reduzido: sem o anel animado; fica só o número. */
+@media (prefers-reduced-motion: reduce) {
+  .endcard-ring svg { display: none; }
+}
