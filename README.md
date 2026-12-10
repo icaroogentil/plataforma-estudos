@@ -4,6 +4,57 @@
 
 Especificação: `docs/superpowers/specs/2026-12-09-plataforma-estudos-design.md`. Proposta de design da interface: `docs/design/2026-12-09-proposta-ux-ui.md`.
 
+## Para que serve
+
+**O problema.** Quem estuda com cursos em vídeo guardados no computador (aulas em `.mp4`, PDFs de apoio, áudios, decks do Anki) acaba navegando por dezenas de pastas soltas. Fica difícil saber onde parou, qual é a próxima aula, quanto já foi concluído, e o material de apoio mora longe do vídeo a que se refere. No celular, fora de casa, é pior ainda.
+
+**A ideia.** Transformar essa pasta numa pequena "área de membros" pessoal, no estilo das plataformas de curso: biblioteca de cursos, módulos e aulas na ordem certa, tela de aula com o vídeo e os materiais ao lado, progresso salvo automaticamente e um botão "Continuar" que leva à aula em que você parou. Tudo isso **direto sobre os arquivos que você já tem**: sem enviar nada para a nuvem, sem custo de armazenamento e sem cadastrar aulas à mão.
+
+**Casos de uso**
+
+- Continuar de onde parou, no PC ou no celular, com o mesmo progresso nos dois.
+- Estudar fora de casa, pelo celular, acessando o seu próprio computador por uma rede privada (Tailscale), sem expor nada à internet.
+- Ter, na própria aula, o PDF, o áudio e o deck de Anki do módulo, sem procurar em pastas.
+- Acompanhar quanto falta de um curso (porcentagem, aulas e tempo restante) e achar um material buscando pelo nome.
+- Estudar um idioma com recursos de apoio: velocidade de reprodução (inclusive 0,75x), voltar 5 s e avançar 10 s, e próxima aula automática.
+
+**Para quem é.** Para uma pessoa que tem cursos em arquivos no próprio computador, que usa só para si e que se sente à vontade para rodar alguns comandos no terminal.
+
+**O que o projeto não é**
+
+- Não é um serviço público nem multiusuário: **não tem login nem contas**. Quem alcança o servidor tem acesso a tudo (veja [Segurança](#segurança)).
+- Não fornece, baixa nem distribui cursos. Ele só organiza e toca arquivos que você já possui. Use apenas conteúdo que você tem o direito de usar.
+- Não converte vídeos (eles precisam tocar no navegador, por exemplo H.264 com áudio AAC) e não altera a sua pasta: ela é aberta somente para leitura.
+
+**Exemplo de pasta que ele entende.** Cada subpasta direta da pasta configurada vira um curso. Dentro dela, qualquer organização em módulos funciona; os nomes abaixo são inventados:
+
+```
+Cursos/
+├── Curso de Exemplo/
+│   ├── Módulo 01/
+│   │   ├── M01V01 - Introdução.mp4
+│   │   ├── M01V02 - Primeira aula.mp4
+│   │   └── Materiais do Módulo 01/
+│   │       ├── M01V02 Roteiro.pdf
+│   │       └── Baralho do módulo.apkg
+│   └── Módulo 02/
+│       └── ...
+└── Outro Curso/
+    └── ...
+```
+
+Os vídeos viram aulas, na ordem numérica dos nomes. Os PDFs e outros arquivos são ligados à aula (pelo código no nome, como `M01V02`, ou pelo nome igual) ou ao módulo (quando estão numa pasta "Materiais"). Nenhum arquivo some: o que não casa vai para os materiais do módulo.
+
+## Segurança
+
+O app foi desenhado para **uso pessoal numa rede privada**, e por isso não tem autenticação.
+
+- O servidor escuta só em `127.0.0.1` (o próprio computador). Ele não é alcançável pela sua rede local nem pela internet.
+- O acesso remoto é feito pelo `tailscale serve`, que publica o app **somente dentro da sua rede Tailscale**, com HTTPS. Quem não é um dispositivo seu na tailnet não chega nem na tela inicial. Se você compartilha a sua tailnet com outras pessoas, restrinja o acesso com as regras (ACLs) do Tailscale.
+- **Nunca** exponha a porta à internet (não use `tailscale funnel`, não faça redirecionamento de porta no roteador, não mude o endereço de escuta). Sem login, qualquer pessoa que alcançasse o servidor veria todos os seus cursos.
+- A pasta de cursos é aberta só para leitura, e a API nunca recebe caminhos de arquivo (só identificadores), o que impede que alguém peça arquivos fora dela.
+- O banco de progresso (`data/estudos.sqlite`) e o `.env` ficam só na sua máquina e não fazem parte do repositório.
+
 ## Como funciona
 
 1. Você aponta o app para uma pasta que contém **uma subpasta por curso**.
