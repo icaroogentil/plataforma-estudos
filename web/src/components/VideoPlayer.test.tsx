@@ -47,7 +47,7 @@ describe('VideoPlayer', () => {
     const { video, onProgress } = setup(100);
     fireEvent.loadedMetadata(video);
     fireEvent.pause(video);
-    expect(onProgress).toHaveBeenCalledWith(97, 600, 1);
+    expect(onProgress).toHaveBeenCalledWith(97, 600, 1, expect.any(Number));
     fireEvent.ended(video);
     expect(onProgress).toHaveBeenCalledTimes(2);
   });
@@ -276,7 +276,7 @@ describe('VideoPlayer: troca de aula mantendo o <video>', () => {
     video.currentTime = 0; // o navegador zera o ponto ao trocar o src
     go({ lessonId: 2, startAt: 100 });
     expect(onProgress).toHaveBeenCalledTimes(1);
-    expect(onProgress).toHaveBeenCalledWith(50, 600, 1);
+    expect(onProgress).toHaveBeenCalledWith(50, 600, 1, expect.any(Number));
   });
 
   it('não repete o envio quando a aula anterior já foi salva (pausa, fim)', () => {
@@ -301,7 +301,7 @@ describe('VideoPlayer: troca de aula mantendo o <video>', () => {
     expect(onProgress).not.toHaveBeenCalled();
     fireEvent.loadedMetadata(video);
     fireEvent.pause(video);
-    expect(onProgress).toHaveBeenCalledWith(97, 600, 2);
+    expect(onProgress).toHaveBeenCalledWith(97, 600, 2, expect.any(Number));
   });
 
   it('retoma a aula nova 3 s antes do ponto salvo; sem ponto salvo não mexe', () => {
@@ -395,7 +395,7 @@ describe('VideoPlayer: troca de aula mantendo o <video>', () => {
     fireEvent.loadedMetadata(video);
     video.currentTime = 200;
     view.unmount();
-    expect(onProgress).toHaveBeenLastCalledWith(200, 600, 2);
+    expect(onProgress).toHaveBeenLastCalledWith(200, 600, 2, expect.any(Number));
   });
 });
 

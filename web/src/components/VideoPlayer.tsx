@@ -23,12 +23,17 @@ interface Props {
   startAt: number;
   /** Tenta tocar ao carregar (?play=1). O navegador pode recusar; nesse caso fica parado. */
   autoPlay?: boolean;
-  /** O terceiro argumento é a aula a que o progresso pertence (pode ser a anterior, no envio ao trocar de aula). */
-  onProgress: (positionSec: number, durationSec: number, lessonId: number) => void;
+  /**
+   * O terceiro argumento é a aula a que o progresso pertence (pode ser a anterior, no envio ao trocar de aula);
+   * o quarto, o momento (ms) em que a posição foi observada.
+   */
+  onProgress: (positionSec: number, durationSec: number, lessonId: number, observedAt: number) => void;
   /** Cartão exibido sobre o vídeo quando ele termina. `replay` volta ao início e toca. */
   endCard?: (ctx: { replay: () => void }) => ReactNode;
   /** Dá acesso ao <video> a quem está fora (atalhos de teclado, Media Session). */
   videoRef?: RefObject<HTMLVideoElement | null>;
+  /** Botão "Modo teatro" na barra do player (só aparece no desktop, pelo CSS). */
+  teatro?: { ativo: boolean; onToggle: () => void };
 }
 
 interface Snapshot {
@@ -37,9 +42,14 @@ interface Snapshot {
   dur: number;
   /** Última posição já enviada para esta aula. */
   sent: number | null;
+  /** Quando a posição foi observada (ms). */
+  at: number;
 }
 
-export function VideoPlayer({ lessonId, src, startAt, autoPlay = false, onProgress, endCard, videoRef }: Props) {
+/** Margem abaixo do ponto de retomada: antes de o seek "pegar", posições menores não são gravadas. */
+const MARGEM_RETOMADA = 5;
+
+export function VideoPlayer({ lessonId, src, startAt, autoPlay = false, onProgress, endCard, videoRef, teatro }: Props) {
   const propria = useRef<HTMLVideoElement>(null);
   const ref = videoRef ?? propria;
   const latest = useRef(onProgress);
@@ -62,14 +72,22 @@ export function VideoPlayer({ lessonId, src, startAt, autoPlay = false, onProgre
   // Aula cujos metadados já carregaram (dona dos eventos atuais) e se a fonte atual já está pronta para reportar progresso.
   const loaded = useRef<number | null>(lessonId);
   const ready = useRef(true);
-  const snap = useRef<Snapshot>({ lessonId, pos: 0, dur: 0, sent: null });
+  const snap = useRef<Snapshot>({ lessonId, pos: 0, dur: 0, sent: null, at: 0 });
+  // Retomada: o seek pode ser recusado (Safari do iPhone, fonte lenta). Enquanto não "pegar", nada abaixo de
+  // `guarda` é gravado (evita gravar ~0 s por cima do ponto salvo). `interagiu`: o usuário já tocou/buscou nesta aula,
+  // então um ponto novo vindo do servidor não move mais a reprodução. `seekAlvo`: destino do nosso último seek.
+  const guarda = useRef<number | null>(null);
+  const interagiu = useRef(false);
+  const seekAlvo = useRef<number | null>(null);
+  const alvoRetomada = useRef<number | null>(null);
+  const playProprio = useRef(false);
 
   const reporter = useMemo(
     () =>
       createProgressReporter(
-        (p, d) => {
+        (p, d, at) => {
           if (snap.current.lessonId === loaded.current) snap.current.sent = p;
-          latest.current(p, d, loaded.current ?? lessonId);
+          latest.current(p, d, loaded.current ?? lessonId, at);
         },
         10_000,
         () => Date.now(),
@@ -127,10 +145,13 @@ export function VideoPlayer({ lessonId, src, startAt, autoPlay = false, onProgre
     anterior.current = lessonId;
     const s = snap.current;
     if (s.lessonId === loaded.current && s.dur > 0 && s.sent !== s.pos) {
-      latest.current(s.pos, s.dur, s.lessonId);
+      latest.current(s.pos, s.dur, s.lessonId, s.at);
       s.sent = s.pos;
     }
     ready.current = false;
+    guarda.current = null;
+    interagiu.current = false;
+    seekAlvo.current = null;
     setTerminou(false);
     setErro(false);
     tocarPedido.current = false;
@@ -154,9 +175,63 @@ export function VideoPlayer({ lessonId, src, startAt, autoPlay = false, onProgre
 
   const registrar = (v: HTMLVideoElement): boolean => {
     if (!ready.current || !Number.isFinite(v.duration) || v.duration <= 0) return false;
-    snap.current = { lessonId: loaded.current ?? lessonId, pos: v.currentTime, dur: v.duration, sent: snap.current.lessonId === loaded.current ? snap.current.sent : null };
+    if (guarda.current !== null) {
+      if (v.currentTime < guarda.current) return false; // o seek de retomada ainda não pegou
+      guarda.current = null;
+    }
+    snap.current = {
+      lessonId: loaded.current ?? lessonId,
+      pos: v.currentTime,
+      dur: v.duration,
+      sent: snap.current.lessonId === loaded.current ? snap.current.sent : null,
+      at: Date.now(),
+    };
     return true;
   };
+
+  /** Leva ao ponto de retomada e arma a guarda até o seek pegar. */
+  const buscarRetomada = (v: HTMLVideoElement, alvo: number) => {
+    seekAlvo.current = alvo;
+    alvoRetomada.current = alvo;
+    const limite = Number.isFinite(v.duration) && v.duration > 0 ? Math.min(alvo, v.duration) : alvo;
+    guarda.current = limite - MARGEM_RETOMADA > 0 ? limite - MARGEM_RETOMADA : null;
+    v.currentTime = alvo;
+  };
+  /** Reaplica o seek se ele ainda não pegou (loadeddata/canplay/play). */
+  const reaplicarRetomada = (v: HTMLVideoElement) => {
+    const alvo = alvoRetomada.current;
+    if (guarda.current === null || alvo === null || v.currentTime >= guarda.current) return;
+    seekAlvo.current = alvo;
+    v.currentTime = alvo;
+  };
+  /** O usuário assumiu o controle: a posição dele vale, sem guarda nem novos seeks automáticos. */
+  const marcarInteracao = () => {
+    interagiu.current = true;
+    guarda.current = null;
+  };
+
+  // Ponto de retomada que muda depois do loadedmetadata (aula em cache com ponto velho, pendente reenviado,
+  // outro aparelho): refaz o seek se o usuário ainda não interagiu e nada desta aula foi gravado.
+  const retomadaAplicada = useRef({ lessonId, startAt });
+  useEffect(() => {
+    const antes = retomadaAplicada.current;
+    retomadaAplicada.current = { lessonId, startAt };
+    if (antes.lessonId !== lessonId || antes.startAt === startAt) return;
+    const v = ref.current;
+    if (!v || loaded.current !== lessonId || !ready.current || interagiu.current) return;
+    if (snap.current.lessonId === lessonId && snap.current.sent !== null) return;
+    if (Math.abs(v.currentTime - resumeAt) < 1) return;
+    if (startAt > 0) {
+      buscarRetomada(v, resumeAt);
+      setPilula(true);
+    } else {
+      guarda.current = null;
+      seekAlvo.current = 0;
+      v.currentTime = 0;
+      setPilula(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lessonId, startAt]);
 
   useEffect(() => {
     const video = ref.current;
@@ -190,11 +265,13 @@ export function VideoPlayer({ lessonId, src, startAt, autoPlay = false, onProgre
   const saltar = (delta: number) => {
     const v = ref.current;
     if (!v) return;
+    marcarInteracao();
     const max = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : Infinity;
     v.currentTime = Math.min(max, Math.max(0, v.currentTime + delta));
   };
 
   const doInicio = () => {
+    marcarInteracao();
     if (ref.current) ref.current.currentTime = 0;
     setPilula(false);
   };
@@ -202,6 +279,7 @@ export function VideoPlayer({ lessonId, src, startAt, autoPlay = false, onProgre
   const recomecar = () => {
     const v = ref.current;
     if (!v) return;
+    marcarInteracao();
     v.currentTime = 0;
     setTerminou(false);
     tentarTocar(v);
@@ -223,7 +301,10 @@ export function VideoPlayer({ lessonId, src, startAt, autoPlay = false, onProgre
   const tentarTocar = (v: HTMLVideoElement) => {
     try {
       // O navegador pode recusar (autoplay sem gesto): cai no botão de play nativo, sem erro.
-      void Promise.resolve(v.play()).catch(() => undefined);
+      playProprio.current = true;
+      void Promise.resolve(v.play()).catch(() => {
+        playProprio.current = false;
+      });
     } catch {
       // play() indisponível
     }
@@ -243,7 +324,8 @@ export function VideoPlayer({ lessonId, src, startAt, autoPlay = false, onProgre
             aplicarPreferencias(v);
             loaded.current = lessonId;
             ready.current = true;
-            snap.current = { lessonId, pos: 0, dur: 0, sent: null };
+            snap.current = { lessonId, pos: 0, dur: 0, sent: null, at: 0 };
+            retomadaAplicada.current = { lessonId, startAt };
             const retomar = retomarApos.current;
             retomarApos.current = null;
             if (retomar) {
@@ -251,7 +333,9 @@ export function VideoPlayer({ lessonId, src, startAt, autoPlay = false, onProgre
               tentarTocar(v);
               return;
             }
-            if (startAt > 0) v.currentTime = resumeAt;
+            guarda.current = null;
+            seekAlvo.current = null;
+            if (startAt > 0) buscarRetomada(v, resumeAt);
             if (autoPlay) tentarTocar(v);
           }}
           onRateChange={(e) => {
@@ -265,7 +349,10 @@ export function VideoPlayer({ lessonId, src, startAt, autoPlay = false, onProgre
             salvarVolume(e.currentTarget.volume);
             salvarMudo(e.currentTarget.muted);
           }}
-          onPlay={() => {
+          onPlay={(e) => {
+            reaplicarRetomada(e.currentTarget);
+            if (playProprio.current) playProprio.current = false;
+            else marcarInteracao();
             setPilula(false);
             setTerminou(false);
             tocarPedido.current = true;
@@ -276,10 +363,12 @@ export function VideoPlayer({ lessonId, src, startAt, autoPlay = false, onProgre
           onStalled={() => {
             if (tocarPedido.current) armarDemora();
           }}
-          onLoadedData={() => {
+          onLoadedData={(e) => {
+            reaplicarRetomada(e.currentTarget);
             setErro(false);
             desarmarDemora();
           }}
+          onCanPlay={(e) => reaplicarRetomada(e.currentTarget)}
           onError={(e) => {
             // MEDIA_ERR_ABORTED (1) é o usuário/navegador cancelando, não uma falha.
             if (e.currentTarget.error?.code === 1) return;
@@ -287,7 +376,16 @@ export function VideoPlayer({ lessonId, src, startAt, autoPlay = false, onProgre
             desarmarDemora();
             setErro(true);
           }}
-          onSeeking={() => setTerminou(false)}
+          onSeeking={(e) => {
+            setTerminou(false);
+            // Seek que não é o nosso (barra nativa, teclado, Media Session): o usuário assumiu.
+            const alvo = seekAlvo.current;
+            if (alvo === null || Math.abs(e.currentTarget.currentTime - alvo) > 0.5) marcarInteracao();
+            else seekAlvo.current = null;
+          }}
+          onSeeked={(e) => {
+            if (guarda.current !== null && e.currentTarget.currentTime >= guarda.current) guarda.current = null;
+          }}
           onTimeUpdate={(e) => {
             const v = e.currentTarget;
             if (registrar(v)) reporter.tick(v.currentTime, v.duration);
@@ -347,7 +445,7 @@ export function VideoPlayer({ lessonId, src, startAt, autoPlay = false, onProgre
           Não foi possível reproduzir esta aula.
         </Banner>
       ) : null}
-      <PlayerToolbar videoRef={ref} rate={rate} onRateChange={mudarVelocidade} onSeek={saltar} />
+      <PlayerToolbar videoRef={ref} rate={rate} onRateChange={mudarVelocidade} onSeek={saltar} teatro={teatro} />
     </div>
   );
 }

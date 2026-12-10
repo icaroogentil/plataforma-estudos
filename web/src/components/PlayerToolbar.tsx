@@ -13,10 +13,12 @@ interface Props {
   onRateChange: (rate: number) => void;
   /** Move o ponto de reprodução (negativo volta). O player aplica os limites. */
   onSeek: (deltaSec: number) => void;
+  /** Botão "Modo teatro" (à direita, junto do PiP); o CSS mostra só no desktop (≥ 900 px). */
+  teatro?: { ativo: boolean; onToggle: () => void };
 }
 
 /** Controles extras do player, fora dos controles nativos para não brigar com eles. */
-export function PlayerToolbar({ videoRef, rate, onRateChange, onSeek }: Props) {
+export function PlayerToolbar({ videoRef, rate, onRateChange, onSeek, teatro }: Props) {
   const pipSuportado = typeof document !== 'undefined' && document.pictureInPictureEnabled === true;
   const [emPip, setEmPip] = useState(false);
 
@@ -78,6 +80,12 @@ export function PlayerToolbar({ videoRef, rate, onRateChange, onSeek }: Props) {
           onClick={() => void alternarPip()}
         >
           <Icon name="pip" />
+        </button>
+      ) : null}
+      {teatro ? (
+        <button type="button" className="pt-btn pt-theater" aria-pressed={teatro.ativo} onClick={teatro.onToggle}>
+          <Icon name="sidebar" size={18} />
+          <span>Modo teatro</span>
         </button>
       ) : null}
     </div>
