@@ -49,6 +49,10 @@ html { scroll-padding-top: var(--topbar-h); scroll-padding-bottom: var(--actionb
   .app-trail { margin-left: var(--sp-3); }
 }
 
+main {
+  max-width: 1200px; margin: 0 auto; padding-block: var(--sp-4);
+  padding-inline: max(var(--page-x), env(safe-area-inset-left)) max(var(--page-x), env(safe-area-inset-right));
+}
 main:focus { outline: none; }
 main h1:focus { outline: none; }
 

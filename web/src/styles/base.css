@@ -63,7 +63,7 @@ button:disabled { color: var(--text-disabled); cursor: not-allowed; }
 
 /* Alto contraste do Windows: devolve as cores do sistema */
 @media (forced-colors: active) {
-  .progress-fill, .seg-fill, .bar-fill { background: Highlight; }
+  .progress-fill, .seg-fill { background: Highlight; }
   .btn-primary { border: 1px solid ButtonText; }
   button { border-color: ButtonText; }
   :focus-visible { outline-color: Highlight; }

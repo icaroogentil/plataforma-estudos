@@ -89,11 +89,15 @@
 
 /* ===== Paisagem no celular: vídeo ocupa a altura útil; o resto rola abaixo ===== */
 @media (orientation: landscape) and (max-height: 500px) {
-  .app-header { display: none; }
+  body:has(.lesson-page) .app-header { display: none; }
   .lesson-actions { position: static; border: 0; box-shadow: none; padding: 0; background: transparent; }
   .lesson-page { padding-bottom: 0; }
   .lesson-player { margin: calc(var(--sp-4) * -1) calc(var(--page-x) * -1) 0; border-radius: 0; display: flex; justify-content: center; }
   .lesson-player .player video { height: 100dvh; width: auto; max-width: 100%; max-height: none; aspect-ratio: auto; }
   .lesson-layout { grid-template-columns: minmax(0, 1fr); }
   .outline { display: none; }
+}
+
+@media (forced-colors: active) {
+  .outline-row[aria-current='page'] { border: 2px solid Highlight; }
 }

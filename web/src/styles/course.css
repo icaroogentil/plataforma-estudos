@@ -58,3 +58,7 @@
 .lesson-row-current:hover { background: var(--accent-soft); }
 .lesson-row-current .lesson-row-meta, .lesson-row-current .lesson-row-dur, .lesson-row-current .lesson-row-num { color: var(--text-meta-on-soft); }
 .lesson-row:focus-visible, .module-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+
+@media (forced-colors: active) {
+  .lesson-row-current { border: 2px solid Highlight; }
+}
