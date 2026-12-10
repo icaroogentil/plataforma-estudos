@@ -14,6 +14,17 @@ export interface Pendente {
 
 const CHAVE = `${PREFIXO}pendente.`;
 
+/**
+ * Reserva em memória, por armazenamento e aula: guarda o último corpo cuja gravação no storage falhou
+ * (cota cheia, modo privado), para o reenvio automático ainda enxergá-lo. Some quando a gravação no storage volta a funcionar.
+ */
+const memoria = new Map<Storage | null, Map<number, Pendente>>();
+const reserva = (storage: Storage | null) => {
+  let m = memoria.get(storage);
+  if (!m) memoria.set(storage, (m = new Map()));
+  return m;
+};
+
 function padrao(): Storage | null {
   try {
     return localStorage;
@@ -31,24 +42,32 @@ function valido(v: unknown): v is Pendente {
 
 export function salvarPendente(lessonId: number, pendente: Pendente, storage: Storage | null = padrao()): void {
   try {
-    storage?.setItem(CHAVE + lessonId, JSON.stringify(pendente));
+    if (!storage) throw new Error('sem armazenamento');
+    storage.setItem(CHAVE + lessonId, JSON.stringify(pendente));
+    reserva(storage).delete(lessonId);
   } catch {
-    // sem armazenamento: o reenvio automático em memória continua valendo
+    // sem armazenamento: o último corpo fica só em memória e o reenvio automático ainda o enxerga
+    reserva(storage).set(lessonId, pendente);
   }
 }
 
 export function lerPendente(lessonId: number, storage: Storage | null = padrao()): Pendente | null {
+  let doStorage: Pendente | null = null;
   try {
     const bruto = storage?.getItem(CHAVE + lessonId);
-    if (!bruto) return null;
-    const v: unknown = JSON.parse(bruto);
-    return valido(v) ? v : null;
+    if (bruto) {
+      const v: unknown = JSON.parse(bruto);
+      if (valido(v)) doStorage = v;
+    }
   } catch {
-    return null;
+    // ilegível: vale só a reserva em memória
   }
+  const daMemoria = memoria.get(storage)?.get(lessonId) ?? null;
+  return daMemoria && (!doStorage || daMemoria.atualizadoEm >= doStorage.atualizadoEm) ? daMemoria : doStorage;
 }
 
 export function apagarPendente(lessonId: number, storage: Storage | null = padrao()): void {
+  memoria.get(storage)?.delete(lessonId);
   try {
     storage?.removeItem(CHAVE + lessonId);
   } catch {
@@ -58,19 +77,20 @@ export function apagarPendente(lessonId: number, storage: Storage | null = padra
 
 export function listarPendentes(storage: Storage | null = padrao()): (Pendente & { lessonId: number })[] {
   const saida: (Pendente & { lessonId: number })[] = [];
+  const ids = new Set<number>(memoria.get(storage)?.keys());
   try {
-    if (!storage) return saida;
-    const ids: number[] = [];
-    for (let i = 0; i < storage.length; i += 1) {
-      const k = storage.key(i);
-      if (k?.startsWith(CHAVE) && /^\d+$/.test(k.slice(CHAVE.length))) ids.push(Number(k.slice(CHAVE.length)));
-    }
-    for (const lessonId of ids) {
-      const p = lerPendente(lessonId, storage);
-      if (p) saida.push({ lessonId, ...p });
+    if (storage) {
+      for (let i = 0; i < storage.length; i += 1) {
+        const k = storage.key(i);
+        if (k?.startsWith(CHAVE) && /^\d+$/.test(k.slice(CHAVE.length))) ids.add(Number(k.slice(CHAVE.length)));
+      }
     }
   } catch {
-    // storage inacessível: sem pendentes
+    // storage inacessível: só a reserva em memória
+  }
+  for (const lessonId of ids) {
+    const p = lerPendente(lessonId, storage);
+    if (p) saida.push({ lessonId, ...p });
   }
   return saida;
 }

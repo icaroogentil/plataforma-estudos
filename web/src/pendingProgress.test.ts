@@ -49,8 +49,9 @@ describe('pendingProgress', () => {
       get length(): number { throw new Error('x'); },
     } as unknown as Storage;
     expect(() => salvarPendente(1, p(1), ruim)).not.toThrow();
-    expect(lerPendente(1, ruim)).toBeNull();
+    expect(lerPendente(1, ruim)).toEqual(p(1)); // o storage não grava: vale a reserva em memória
     expect(() => apagarPendente(1, ruim)).not.toThrow();
+    expect(lerPendente(1, ruim)).toBeNull();
     expect(listarPendentes(ruim)).toEqual([]);
     expect(listarPendentes(null)).toEqual([]);
   });
@@ -121,5 +122,23 @@ describe('pendente válido', () => {
     expect(lerPendente(2)).toBeNull();
     expect(lerPendente(3)).toBeNull();
     expect(listarPendentes().map((x) => x.lessonId)).toEqual([4]);
+  });
+});
+
+describe('reserva em memória (storage que não grava)', () => {
+  it('guarda o último corpo, lista e envia mesmo sem localStorage', async () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('cheio', 'QuotaExceededError');
+    });
+    salvarPendente(31, p(10, 5));
+    salvarPendente(31, p(20, 6));
+    expect(localStorage.length).toBe(0);
+    expect(lerPendente(31)).toEqual(p(20, 6));
+    expect(listarPendentes()).toEqual([{ lessonId: 31, ...p(20, 6) }]);
+    const send = vi.fn().mockRejectedValueOnce(new TypeError('rede')).mockResolvedValue(undefined);
+    expect((await enviarPendentes(send)).falhas).toBe(1);
+    expect(lerPendente(31)).toEqual(p(20, 6)); // falhou: continua na fila
+    expect(await enviarPendentes(send)).toEqual({ enviados: 1, falhas: 0, descartados: 0 });
+    expect(listarPendentes()).toEqual([]);
   });
 });

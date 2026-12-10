@@ -185,4 +185,25 @@ describe('reenvio automático (servidor real, backoff de 100 ms)', () => {
     await waitFor(() => expect(faixa()).toBeNull(), { timeout: 3000 });
     expect(localStorage.getItem('estudos.pendente.2')).toBeNull();
   });
+
+  it('localStorage que não grava + rede fora: a faixa fica, o reenvio vem da memória e o aviso de sucesso só vem depois', async () => {
+    const original = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k: string, v: string) {
+      if (k.startsWith('estudos.pendente.')) throw new DOMException('cheio', 'QuotaExceededError');
+      return original.call(this, k, v);
+    });
+    await open(2, 'Dois');
+    const antes = (await lesson(2)).positionSec;
+    net.offline = true;
+    await assistirAte(antes + 77);
+    expect(await screen.findByText(/Não foi possível salvar o progresso/)).toBeInTheDocument();
+    await tick(450); // várias tentativas de backoff com a rede fora
+    expect(faixa()).toBeInTheDocument();
+    expect(screen.queryByText('Progresso salvo')).toBeNull();
+    net.offline = false;
+    await waitFor(async () => expect((await lesson(2)).positionSec).toBe(antes + 77), { timeout: 3000 });
+    expect(await screen.findByText('Progresso salvo')).toBeInTheDocument();
+    await waitFor(() => expect(faixa()).toBeNull());
+    vi.mocked(Storage.prototype.setItem).mockRestore();
+  });
 });

@@ -134,7 +134,8 @@ export function LessonPage() {
       }
       if (saveFailedRef.current) {
         if (falhaSeq.current === falhaAtStart) {
-          toast.show({ message: 'Progresso salvo', tone: 'success' });
+          // Só anuncia sucesso se algo foi de fato enviado (fila vazia não prova que salvou).
+          if (enviados > 0) toast.show({ message: 'Progresso salvo', tone: 'success' });
           setSaveFailed(false);
           setAttempt(0);
         } else {
