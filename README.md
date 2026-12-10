@@ -55,6 +55,7 @@ Clique em "Atualizar" na biblioteca. A varredura também roda ao iniciar. Cursos
 
 - Renomear a PASTA de um curso o trata como um curso novo, e o progresso do curso antigo fica órfão. Renomear arquivos de aula é seguro; renomear a pasta do curso não.
 - No OneDrive, marque a pasta de cursos com "Manter sempre neste dispositivo". Caso contrário, a varredura pode baixar arquivos.
+- Pastas sem nenhum arquivo (vazias, só com subpastas vazias ou só com arquivos de sistema) são ignoradas e não aparecem como curso. Se um curso já cadastrado ficar vazio, ele aparece como ausente e o progresso é preservado.
 
 ## Corrigir a interpretação de um curso
 

@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { Probe } from '../media/probe';
 import { openDb } from '../store/db';
 import { getLibrary } from '../store/library';
+import { saveProgress } from '../store/progress';
 import { ScanService } from './service';
 
 let root: string;
@@ -63,6 +64,49 @@ describe('ScanService', () => {
     const db2 = openDb(':memory:');
     const b = await new ScanService({ root, db: db2, probe: probeOf({ durationSec: null, indexAtEnd: false }) }).run();
     expect(b.warnings.join('\n')).toMatch(/Curso Exemplo: 2 aula\(s\) sem duração medida/);
+  });
+
+  it('ignora pastas vazias e pastas só com arquivos de sistema', async () => {
+    fs.mkdirSync(path.join(root, 'Vazia'));
+    fs.mkdirSync(path.join(root, 'So Subpastas', 'Interna'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'So Sistema'));
+    for (const f of ['.DS_Store', 'Thumbs.db', 'desktop.ini']) fs.writeFileSync(path.join(root, 'So Sistema', f), 'x');
+    const db = openDb(':memory:');
+    const result = await new ScanService({ root, db, probe: probeOf({ durationSec: 1, indexAtEnd: false }) }).run();
+    expect(result.courses).toBe(1);
+    expect(result.newCourses).toBe(1);
+    expect(getLibrary(db).map((c) => c.name)).toEqual(['Curso Exemplo']);
+  });
+
+  it('curso cadastrado que fica vazio vira ausente, mantém o progresso e volta com os arquivos', async () => {
+    const db = openDb(':memory:');
+    const service = new ScanService({ root, db, probe: probeOf({ durationSec: 100, indexAtEnd: false }) });
+    await service.run();
+    const lessonId = (db.prepare('SELECT id FROM lesson ORDER BY id').get() as { id: number }).id;
+    saveProgress(db, lessonId, { positionSec: 10, durationSec: 100 }, 1);
+
+    const mod = path.join(root, 'Curso Exemplo', 'Módulo 01');
+    const backup = path.join(root, '..', path.basename(root) + '-backup');
+    fs.renameSync(mod, backup);
+    const empty = await service.run();
+    expect(empty.courses).toBe(0);
+    expect(getLibrary(db)[0].missing).toBe(true);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM progress WHERE lesson_id = ?').get(lessonId)).toEqual({ n: 1 });
+
+    fs.renameSync(backup, mod);
+    const back = await service.run();
+    expect(back.courses).toBe(1);
+    expect(getLibrary(db)[0].missing).toBe(false);
+    expect(db.prepare('SELECT position_sec FROM progress WHERE lesson_id = ?').get(lessonId)).toEqual({ position_sec: 10 });
+  });
+
+  it('pasta só com anexos continua sendo um curso', async () => {
+    fs.mkdirSync(path.join(root, 'So Anexos'));
+    fs.writeFileSync(path.join(root, 'So Anexos', 'Apostila.pdf'), 'pdf');
+    const db = openDb(':memory:');
+    const result = await new ScanService({ root, db, probe: probeOf({ durationSec: 1, indexAtEnd: false }) }).run();
+    expect(result.courses).toBe(2);
+    expect(getLibrary(db).map((c) => c.name)).toContain('So Anexos');
   });
 
   it('marca como ausente o curso cuja pasta sumiu', async () => {

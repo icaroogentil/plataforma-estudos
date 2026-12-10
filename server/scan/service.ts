@@ -84,24 +84,27 @@ export class ScanService {
     const dirs = await listCourseDirs(root);
     const warnings: string[] = [];
     const info: string[] = [];
+    const present: string[] = [];
     let newCourses = 0;
 
     for (const dir of dirs) {
       try {
-        await this.scanCourse(dir, warnings, info, () => {
+        const found = await this.scanCourse(dir, warnings, info, () => {
           newCourses += 1;
         });
+        if (found) present.push(dir);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         warnings.push(`${dir}: curso ignorado nesta varredura: ${msg.split('\n')[0].slice(0, 200)}`);
+        present.push(dir); // falha de varredura não é ausência: não marcar como ausente
       }
     }
 
-    markCoursesMissing(db, dirs);
-    return { courses: dirs.length, newCourses, warnings, info };
+    markCoursesMissing(db, present);
+    return { courses: present.length, newCourses, warnings, info };
   }
 
-  private async scanCourse(dir: string, warnings: string[], info: string[], onNew: () => void): Promise<void> {
+  private async scanCourse(dir: string, warnings: string[], info: string[], onNew: () => void): Promise<boolean> {
     const { root, db, probe } = this.deps;
     const now = this.deps.now ?? Date.now;
     const abs = path.join(root, dir);
@@ -110,6 +113,9 @@ export class ScanService {
       unreadable.push({ rel: path.relative(abs, p) || '.', code: errCode(err) }),
     );
     const course = buildCourse(dir, nodes, getOverrides(db, dir));
+    const flat = flattenCourse(course);
+    // Pasta sem nenhuma aula nem anexo visível não é um curso.
+    if (flat.lessons.length + flat.attachments.length === 0) return false;
     warnings.push(...course.warnings.map((w) => `${dir}: ${w}`));
     info.push(...course.notes.map((n) => `${dir}: ${n}`));
 
@@ -134,6 +140,7 @@ export class ScanService {
     }
     const stats = bitrateStats(db, applied.courseId);
     if (stats) info.push(`${dir}: bitrate médio ${stats.avgKbps} kbps, máximo ${stats.maxKbps} kbps`);
+    return true;
   }
 
   private async fingerprints(
