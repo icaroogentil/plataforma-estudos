@@ -28,6 +28,13 @@ describe('CourseToolbar: busca', () => {
     expect(screen.queryByRole('button', { name: 'Limpar busca' })).toBeNull();
   });
 
+  it('campo de busca sem autocompletar nem corretor ortográfico, com name', () => {
+    setup();
+    expect(campo()).toHaveAttribute('name', 'busca');
+    expect(campo()).toHaveAttribute('autocomplete', 'off');
+    expect(campo()).toHaveAttribute('spellcheck', 'false');
+  });
+
   it('avisa o texto só depois de uma pausa curta (debounce), com o último valor', async () => {
     const { props } = setup();
     fireEvent.change(campo(), { target: { value: 'pr' } });

@@ -421,6 +421,7 @@ export function LessonPage() {
             nextId={lesson.nextId}
             nextTitle={nextTitle}
             onToggle={() => void toggleCompleted()}
+            toggleDisabled={lessonQ.isPlaceholderData}
           />
           {lesson.attachments.length + lesson.groupAttachments.length > 0 ? (
             <section className="lesson-materials" aria-labelledby="lesson-materials-title">

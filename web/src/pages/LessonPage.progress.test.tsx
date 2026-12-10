@@ -418,4 +418,20 @@ describe('transição entre aulas (keepPreviousData)', () => {
     expect(srv.puts.filter((p) => p.body.completed !== undefined)).toEqual([]);
     expect(screen.getByRole('button', { name: 'Marcar como concluída' })).toBeInTheDocument();
   });
+
+  it('Concluir fica desabilitado durante a transição e volta ao normal quando a nova aula chega', async () => {
+    let liberar!: () => void;
+    const portao = new Promise<void>((r) => { liberar = r; });
+    const srv = fakeServer({ 1: 0 }, { lessonGet: (id) => (id === 2 ? portao : undefined) });
+    renderApp(<LessonPage />, '/aula/1');
+    await screen.findByRole('heading', { name: 'Aula 1' });
+    expect(screen.getByRole('button', { name: 'Marcar como concluída' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('link', { name: /Próxima/ }));
+    await waitFor(() => expect(srv.gets[2]).toBe(1));
+    expect(screen.getByRole('heading', { name: 'Aula 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Marcar como concluída' })).toBeDisabled();
+    liberar();
+    await screen.findByRole('heading', { name: 'Aula 2' });
+    expect(screen.getByRole('button', { name: 'Marcar como concluída' })).toBeEnabled();
+  });
 });

@@ -16,6 +16,22 @@ function montar(props: Partial<Parameters<typeof LessonActions>[0]> = {}) {
 }
 
 describe('LessonActions', () => {
+  it('toggleDisabled desabilita Concluir sem mudar o nome acessível', () => {
+    const onToggle = montar({ toggleDisabled: true });
+    const b = screen.getByRole('button', { name: 'Marcar como concluída' });
+    expect(b).toBeDisabled();
+    expect(b).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(b);
+    expect(onToggle).not.toHaveBeenCalled();
+  });
+
+  it('por padrão Concluir fica habilitado', () => {
+    montar();
+    const b = screen.getByRole('button', { name: 'Marcar como concluída' });
+    expect(b).toBeEnabled();
+    expect(b).not.toHaveAttribute('aria-disabled');
+  });
+
   it('Anterior e Próxima são links para as aulas vizinhas; a próxima mostra o título como dica', () => {
     montar();
     expect(screen.getByRole('link', { name: /Anterior/ })).toHaveAttribute('href', '/aula/1');

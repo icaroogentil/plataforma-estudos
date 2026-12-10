@@ -51,9 +51,7 @@
 }
 
 /* ===== Modo teatro (desktop): lateral recolhida e vídeo mais largo ===== */
-.theater-toggle { display: none; }
 @media (min-width: 900px) {
-  .theater-toggle { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: var(--tap); }
   .lesson-page[data-teatro='true'] .lesson-layout { grid-template-columns: minmax(0, 1fr); }
   .lesson-page[data-teatro='true'] .outline { display: none; }
   .lesson-page[data-teatro='true'] .lesson-player .player video { max-height: calc(100dvh - 160px); width: 100%; }

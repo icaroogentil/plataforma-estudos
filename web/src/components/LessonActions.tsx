@@ -9,6 +9,8 @@ interface LessonActionsProps {
   /** Título da próxima aula, usado como dica no botão. */
   nextTitle?: string;
   onToggle: () => void;
+  /** Desabilita Concluir (ex.: durante a transição entre aulas). */
+  toggleDisabled?: boolean;
 }
 
 /**
@@ -16,7 +18,7 @@ interface LessonActionsProps {
  * (`lesson.css`) fixa a mesma barra embaixo, só com ícones nos lados. Um único conjunto de
  * elementos, para não duplicar controles na árvore de acessibilidade.
  */
-export function LessonActions({ completed, prevId, nextId, nextTitle, onToggle }: LessonActionsProps) {
+export function LessonActions({ completed, prevId, nextId, nextTitle, onToggle, toggleDisabled = false }: LessonActionsProps) {
   const prev = (
     <>
       <Icon name="chevron-left" />
@@ -45,6 +47,8 @@ export function LessonActions({ completed, prevId, nextId, nextTitle, onToggle }
         className="la-toggle"
         icon={completed ? 'check-circle' : 'check'}
         aria-label={completed ? 'Desmarcar como concluída' : 'Marcar como concluída'}
+        disabled={toggleDisabled}
+        aria-disabled={toggleDisabled || undefined}
         onClick={onToggle}
       >
         <span className="la-long">{completed ? 'Concluída' : 'Marcar como concluída'}</span>

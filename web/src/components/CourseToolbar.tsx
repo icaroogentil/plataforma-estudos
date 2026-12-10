@@ -81,6 +81,7 @@ export function CourseToolbar({
         <input
           ref={campo}
           type="search"
+          name="busca"
           className="course-search-input"
           aria-label="Buscar neste curso"
           placeholder="Buscar aula ou material…"
