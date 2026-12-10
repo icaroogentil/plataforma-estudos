@@ -81,3 +81,20 @@ export function lerMudo(storage: Armazenamento | null = padrao()): boolean {
 export function salvarMudo(mudo: boolean, storage: Armazenamento | null = padrao()): void {
   gravar('mudo', String(mudo), storage);
 }
+
+/** Ids dos grupos (módulos) abertos na tela do curso. null = nunca salvo (primeira visita). */
+export function lerAbertos(cursoId: number, storage: Armazenamento | null = padrao()): number[] | null {
+  const bruto = ler(`abertos.${cursoId}`, storage);
+  if (bruto === null) return null;
+  try {
+    const v: unknown = JSON.parse(bruto);
+    if (Array.isArray(v) && v.every((x) => Number.isInteger(x))) return v as number[];
+  } catch {
+    // JSON inválido: trata como nunca salvo
+  }
+  return null;
+}
+
+export function salvarAbertos(cursoId: number, ids: number[], storage: Armazenamento | null = padrao()): void {
+  gravar(`abertos.${cursoId}`, JSON.stringify(ids), storage);
+}

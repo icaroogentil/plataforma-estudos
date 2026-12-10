@@ -3,10 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   PREFIXO,
   TEMA_PADRAO,
+  lerAbertos,
   lerMudo,
   lerTema,
   lerVelocidade,
   lerVolume,
+  salvarAbertos,
   salvarMudo,
   salvarTema,
   salvarVelocidade,
@@ -123,5 +125,35 @@ describe('prefs: volume e mudo', () => {
     expect(lerMudo(quebrado)).toBe(false);
     expect(() => salvarVolume(0.5, quebrado)).not.toThrow();
     expect(() => salvarMudo(true, quebrado)).not.toThrow();
+  });
+});
+
+describe('prefs: módulos abertos por curso', () => {
+  it('sem valor salvo devolve null (primeira visita)', () => {
+    expect(lerAbertos(5)).toBeNull();
+  });
+
+  it('grava e lê a lista na chave estudos.abertos.<cursoId>, separada por curso', () => {
+    salvarAbertos(5, [2, 7]);
+    expect(localStorage.getItem('estudos.abertos.5')).toBe('[2,7]');
+    expect(lerAbertos(5)).toEqual([2, 7]);
+    expect(lerAbertos(6)).toBeNull();
+  });
+
+  it('lista vazia salva é diferente de nunca salvo', () => {
+    salvarAbertos(5, []);
+    expect(lerAbertos(5)).toEqual([]);
+  });
+
+  it('valor corrompido ou com tipos errados volta a null', () => {
+    for (const ruim of ['', 'abc', '{"a":1}', '[1,"x"]', '[1.5]', 'null']) {
+      localStorage.setItem('estudos.abertos.5', ruim);
+      expect(lerAbertos(5)).toBeNull();
+    }
+  });
+
+  it('storage que lança erro não quebra', () => {
+    expect(lerAbertos(5, quebrado)).toBeNull();
+    expect(() => salvarAbertos(5, [1], quebrado)).not.toThrow();
   });
 });

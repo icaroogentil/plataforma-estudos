@@ -49,3 +49,41 @@ export function formatDataHora(ts: number, now: number = Date.now()): string {
   const data = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
   return `${data}, ${hora}`;
 }
+
+/** Tempo restante legível: "12 h 40 min", "45 min", "menos de 1 min". */
+export function formatRestante(totalSec: number): string {
+  const s = Math.max(0, Math.round(totalSec));
+  if (s === 0) return '0 min';
+  if (s < 60) return 'menos de 1 min';
+  if (s < 3600) {
+    const m = Math.ceil(s / 60);
+    return m >= 60 ? '1 h' : `${m} min`;
+  }
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return m > 0 ? `${h} h ${m} min` : `${h} h`;
+}
+
+function partes(totalSec: number): { h: number; m: number; s: number } {
+  const t = Math.max(0, Math.round(totalSec));
+  return { h: Math.floor(t / 3600), m: Math.floor((t % 3600) / 60), s: t % 60 };
+}
+
+/** Duração ISO 8601 para `<time datetime>`: "PT8M32S". */
+export function durationIso(totalSec: number): string {
+  const { h, m, s } = partes(totalSec);
+  return `PT${h > 0 ? `${h}H` : ''}${h > 0 || m > 0 ? `${m}M` : ''}${s}S`;
+}
+
+/** Duração por extenso para leitores de tela: "8 minutos e 32 segundos". */
+export function durationSpoken(totalSec: number): string {
+  const { h, m, s } = partes(totalSec);
+  const lista = [
+    h > 0 ? plural(h, 'hora', 'horas') : '',
+    m > 0 ? plural(m, 'minuto', 'minutos') : '',
+    s > 0 ? plural(s, 'segundo', 'segundos') : '',
+  ].filter(Boolean);
+  if (lista.length === 0) return '0 segundos';
+  if (lista.length === 1) return lista[0];
+  return `${lista.slice(0, -1).join(', ')} e ${lista[lista.length - 1]}`;
+}
