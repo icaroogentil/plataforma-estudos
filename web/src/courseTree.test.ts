@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TreeGroupDto, TreeLessonDto } from '../../shared/dto';
-import { filterTree, findLesson, groupStats, lessonPosition, moduleSegments, remainingSec, setLessonCompleted } from './courseTree';
+import { afterLesson, filterTree, findLesson, groupStats, lessonPosition, moduleSegments, remainingSec, setLessonCompleted } from './courseTree';
 
 let nextId = 1;
 const lesson = (title: string, o: Partial<TreeLessonDto> = {}): TreeLessonDto => ({
@@ -188,5 +188,35 @@ describe('setLessonCompleted', () => {
 
   it('id inexistente devolve a mesma árvore', () => {
     expect(setLessonCompleted(root, 99, true)).toBe(root);
+  });
+});
+
+describe('afterLesson', () => {
+  it('próxima no mesmo módulo: sem aviso de troca de módulo', () => {
+    const t = build();
+    const r = afterLesson(t.root, t.a1.id, t.a2.id);
+    expect(r).toEqual({ kind: 'next', nextId: t.a2.id, title: 'Aula dois', durationSec: 200, nextModule: null, endedModule: null });
+  });
+
+  it('próxima em outro módulo (pulando a ausente): traz o módulo que acabou e o seguinte', () => {
+    const t = build();
+    const r = afterLesson(t.root, t.s1.id, t.b1.id);
+    expect(r).toEqual({ kind: 'next', nextId: t.b1.id, title: 'Outra', durationSec: null, nextModule: 'Módulo 2', endedModule: 'Módulo 1' });
+  });
+
+  it('da raiz para um módulo: só o módulo seguinte', () => {
+    const t = build();
+    const r = afterLesson(t.root, t.r1.id, t.a1.id);
+    expect(r).toMatchObject({ kind: 'next', nextModule: 'Módulo 1', endedModule: null });
+  });
+
+  it('sem próxima: fim do curso com as pendentes (exceto a atual, ausentes e concluídas)', () => {
+    const t = build();
+    expect(afterLesson(t.root, t.b1.id, null)).toEqual({ kind: 'end', pending: 3 });
+  });
+
+  it('sem árvore: próxima sem título; sem próxima, pendentes desconhecidas', () => {
+    expect(afterLesson(undefined, 1, 2)).toEqual({ kind: 'next', nextId: 2, title: null, durationSec: null, nextModule: null, endedModule: null });
+    expect(afterLesson(undefined, 1, null)).toEqual({ kind: 'end', pending: null });
   });
 });

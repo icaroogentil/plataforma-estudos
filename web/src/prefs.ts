@@ -98,3 +98,15 @@ export function lerAbertos(cursoId: number, storage: Armazenamento | null = padr
 export function salvarAbertos(cursoId: number, ids: number[], storage: Armazenamento | null = padrao()): void {
   gravar(`abertos.${cursoId}`, JSON.stringify(ids), storage);
 }
+
+export const AUTO_PROXIMA_PADRAO = true;
+
+/** Avançar sozinho para a próxima aula ao fim do vídeo (com contagem cancelável). */
+export function lerAutoProxima(storage: Armazenamento | null = padrao()): boolean {
+  const v = ler('autoProxima', storage);
+  return v === 'true' ? true : v === 'false' ? false : AUTO_PROXIMA_PADRAO;
+}
+
+export function salvarAutoProxima(ligada: boolean, storage: Armazenamento | null = padrao()): void {
+  gravar('autoProxima', String(ligada), storage);
+}

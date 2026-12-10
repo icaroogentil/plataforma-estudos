@@ -177,3 +177,42 @@ export function setLessonCompleted(root: TreeGroupDto, id: number, completed: bo
   };
   return walk(root);
 }
+
+export type AfterLesson =
+  | {
+      kind: 'next';
+      nextId: number;
+      /** Null quando a árvore ainda não carregou. */
+      title: string | null;
+      durationSec: number | null;
+      /** Preenchidos só quando a próxima aula está em outro módulo (ids de primeiro nível diferentes). */
+      nextModule: string | null;
+      endedModule: string | null;
+    }
+  | {
+      kind: 'end';
+      /** Aulas disponíveis ainda não concluídas, sem contar a atual; null se a árvore não carregou. */
+      pending: number | null;
+    };
+
+/**
+ * O que vem depois do fim de uma aula. `nextId` é o do servidor, que já pula aulas ausentes.
+ * Sem próxima aula, é o fim do curso (a ordem de estudo cobre todos os módulos).
+ */
+export function afterLesson(root: TreeGroupDto | undefined, lessonId: number, nextId: number | null): AfterLesson {
+  if (nextId === null) {
+    const pending = root ? allLessons(root).filter((l) => !l.missing && !l.completed && l.id !== lessonId).length : null;
+    return { kind: 'end', pending };
+  }
+  const next = root ? findLesson(root, nextId) : null;
+  const cur = root ? findLesson(root, lessonId) : null;
+  const crossing = !!next && !!cur && (next.module?.id ?? null) !== (cur.module?.id ?? null);
+  return {
+    kind: 'next',
+    nextId,
+    title: next?.lesson.title ?? null,
+    durationSec: next?.lesson.durationSec ?? null,
+    nextModule: crossing ? (next?.module?.name ?? null) : null,
+    endedModule: crossing ? (cur?.module?.name ?? null) : null,
+  };
+}

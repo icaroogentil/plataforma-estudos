@@ -1,14 +1,17 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  AUTO_PROXIMA_PADRAO,
   PREFIXO,
   TEMA_PADRAO,
   lerAbertos,
+  lerAutoProxima,
   lerMudo,
   lerTema,
   lerVelocidade,
   lerVolume,
   salvarAbertos,
+  salvarAutoProxima,
   salvarMudo,
   salvarTema,
   salvarVelocidade,
@@ -155,5 +158,27 @@ describe('prefs: módulos abertos por curso', () => {
   it('storage que lança erro não quebra', () => {
     expect(lerAbertos(5, quebrado)).toBeNull();
     expect(() => salvarAbertos(5, [1], quebrado)).not.toThrow();
+  });
+});
+
+describe('prefs: próxima aula automática', () => {
+  it('o padrão é ligada', () => {
+    expect(AUTO_PROXIMA_PADRAO).toBe(true);
+    expect(lerAutoProxima()).toBe(true);
+  });
+
+  it('grava e lê na chave estudos.autoProxima', () => {
+    salvarAutoProxima(false);
+    expect(localStorage.getItem('estudos.autoProxima')).toBe('false');
+    expect(lerAutoProxima()).toBe(false);
+    salvarAutoProxima(true);
+    expect(lerAutoProxima()).toBe(true);
+  });
+
+  it('valor inválido volta ao padrão e storage que lança erro não quebra', () => {
+    localStorage.setItem('estudos.autoProxima', 'talvez');
+    expect(lerAutoProxima()).toBe(true);
+    expect(lerAutoProxima(quebrado)).toBe(true);
+    expect(() => salvarAutoProxima(false, quebrado)).not.toThrow();
   });
 });
