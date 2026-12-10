@@ -1,4 +1,5 @@
 import { Link, Route, Routes } from 'react-router-dom';
+import { ThemeMenu } from './components/ThemeMenu';
 import { CoursePage } from './pages/CoursePage';
 import { LessonPage } from './pages/LessonPage';
 import { LibraryPage } from './pages/LibraryPage';
@@ -9,6 +10,7 @@ export function App() {
     <div className="app">
       <header className="topbar">
         <Link to="/">Estudos</Link>
+        <ThemeMenu />
       </header>
       <main>
         <Routes>

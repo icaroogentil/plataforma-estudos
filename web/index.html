@@ -2,7 +2,21 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#F7F5F0" />
+    <script>
+      (function () {
+        var dark = false;
+        try {
+          var pref = localStorage.getItem('estudos.tema');
+          dark = pref === 'escuro' || (pref !== 'claro' && matchMedia('(prefers-color-scheme: dark)').matches);
+        } catch (e) {
+          try { dark = matchMedia('(prefers-color-scheme: dark)').matches; } catch (e2) {}
+        }
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        document.querySelector('meta[name="theme-color"]').content = dark ? '#151412' : '#F7F5F0';
+      })();
+    </script>
     <title>Estudos</title>
   </head>
   <body>

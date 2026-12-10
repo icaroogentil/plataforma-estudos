@@ -1,0 +1,119 @@
+/* ===== Tokens: tema claro (padrão) ===== */
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #F7F5F0;
+  --surface: #FFFDF9;
+  --surface-2: #EFECE4;
+  --surface-3: #E6E2D8;
+  --border: #DDD8CC;
+  --border-strong: #8A8477;
+
+  --text: #1D1B17;
+  --text-2: #57524A;
+  --text-3: #6B655A;
+  --text-disabled: #A39D91;
+
+  --accent: #1E6B4E;
+  --accent-hover: #175A41;
+  --on-accent: #FFFDF9;
+  --accent-soft: #DCEFE5;
+  --accent-soft-text: #14513A;
+  --track: #E2DED3;
+
+  --focus: #1F5FA8;
+
+  --warn-bg: #FBEFD3;
+  --warn-text: #7A4B00;
+  --warn-icon: #9A5B00;
+  --danger-bg: #FBE4E1;
+  --danger-text: #A1231B;
+  --danger: #B3261E;
+  --info-bg: #E2ECF8;
+  --info-text: #1A4F8C;
+  --text-meta-on-soft: var(--text-3); /* metadados sobre --accent-soft (linha da aula atual) */
+
+  --player-bg: #0E0D0B;
+  --overlay: rgb(14 13 11 / .72); /* fundo da pílula/cartão sobre o vídeo */
+  --on-overlay: #F4F1EA;
+
+  --shadow-1: 0 1px 2px rgb(40 32 20 / .06), 0 1px 1px rgb(40 32 20 / .04);
+  --shadow-2: 0 4px 16px rgb(40 32 20 / .08), 0 1px 3px rgb(40 32 20 / .06);
+  --shadow-bar: 0 -1px 0 var(--border), 0 -6px 16px rgb(40 32 20 / .05);
+}
+
+/* ===== Tokens: tema escuro ===== */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #151412;
+  --surface: #1D1B18;
+  --surface-2: #26241F;
+  --surface-3: #302D28;
+  --border: #36332D;
+  --border-strong: #6E685D;
+
+  --text: #EDE9E1;
+  --text-2: #B8B1A5;
+  --text-3: #968F83;
+  --text-disabled: #5E594F;
+
+  --accent: #5FC497;
+  --accent-hover: #7AD3AB;
+  --on-accent: #0F1A14;
+  --accent-soft: #1B3127;
+  --accent-soft-text: #8FDDB8;
+  --track: #2F2C27;
+
+  --focus: #8DB8F0;
+
+  --warn-bg: #3A2E14;
+  --warn-text: #F2C46B;
+  --warn-icon: #E8B04B;
+  --danger-bg: #3D1C19;
+  --danger-text: #FF9A90;
+  --danger: #FF8A80;
+  --info-bg: #1A2A40;
+  --info-text: #9DC2F2;
+  --text-meta-on-soft: var(--text-2); /* --text-3 sobre accent-soft falha (4,33); usa text-2 */
+
+  --player-bg: #000000;   /* exceção consciente: as bordas do vídeo somem no escuro */
+  --overlay: rgb(0 0 0 / .72);
+  --on-overlay: #F4F1EA;
+
+  --shadow-1: none;
+  --shadow-2: 0 0 0 1px var(--border);
+  --shadow-bar: 0 -1px 0 var(--border);
+}
+
+/* ===== Escalas independentes de tema ===== */
+:root {
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-serif: "Iowan Old Style", "Charter", "Sitka Text", Cambria, "Noto Serif", Georgia, ui-serif, serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+
+  --fs-display: clamp(1.75rem, 1.3rem + 2vw, 2.25rem);
+  --fs-title: clamp(1.375rem, 1.1rem + 1.2vw, 1.75rem);
+  --fs-h2: 1.125rem;
+  --fs-body: 1rem;
+  --fs-sm: 0.875rem;
+  --fs-xs: 0.75rem;
+
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px;
+  --sp-5: 24px; --sp-6: 32px; --sp-7: 48px; --sp-8: 64px;
+  --page-x: clamp(16px, 4vw, 32px);
+
+  --radius-sm: 6px; --radius-md: 10px; --radius-lg: 14px; --radius-pill: 999px;
+
+  --tap: 44px;
+  --topbar-h: 56px;
+  --actionbar-h: 64px;
+  --sidebar-w: 360px;
+
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+}
+
+@media (max-width: 767px) { :root { --topbar-h: 52px; } }
