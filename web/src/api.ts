@@ -7,9 +7,24 @@ import type {
   ScanStatusDto,
 } from '../../shared/dto';
 
+/** Resposta HTTP de erro; `status` separa recusa do servidor (4xx) de falha de rede (TypeError do fetch). */
+export class HttpError extends Error {
+  readonly status: number;
+  constructor(status: number, statusText: string) {
+    super(`${status} ${statusText}`);
+    this.name = 'HttpError';
+    this.status = status;
+  }
+}
+
+/** O servidor recusou de vez (4xx, exceto 408 e 429): repetir o mesmo pedido não adianta. */
+export function recusaDefinitiva(e: unknown): boolean {
+  return e instanceof HttpError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
+}
+
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  if (!res.ok) throw new HttpError(res.status, res.statusText);
   return res.json() as Promise<T>;
 }
 

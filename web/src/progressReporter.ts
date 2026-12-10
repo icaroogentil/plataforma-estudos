@@ -5,22 +5,24 @@ export interface ProgressReporter {
   flush(positionSec: number, durationSec: number): void;
 }
 
+/** `send` recebe também o momento da observação (ms), enviado ao servidor como `clientUpdatedAt`. */
 export function createProgressReporter(
-  send: (positionSec: number, durationSec: number) => void,
+  send: (positionSec: number, durationSec: number, observedAt: number) => void,
   intervalMs: number,
   now: () => number,
 ): ProgressReporter {
   let lastSentAt = now();
   return {
     tick(positionSec, durationSec) {
-      if (now() - lastSentAt >= intervalMs) {
-        lastSentAt = now();
-        send(positionSec, durationSec);
+      const t = now();
+      if (t - lastSentAt >= intervalMs) {
+        lastSentAt = t;
+        send(positionSec, durationSec, t);
       }
     },
     flush(positionSec, durationSec) {
       lastSentAt = now();
-      send(positionSec, durationSec);
+      send(positionSec, durationSec, lastSentAt);
     },
   };
 }

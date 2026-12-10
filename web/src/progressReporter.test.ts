@@ -14,7 +14,7 @@ describe('createProgressReporter', () => {
     t = 10_000;
     r.tick(3, 100);
     expect(send).toHaveBeenCalledTimes(1);
-    expect(send).toHaveBeenLastCalledWith(3, 100);
+    expect(send).toHaveBeenLastCalledWith(3, 100, 10_000); // terceiro argumento: momento da observação
     t = 15_000;
     r.tick(4, 100);
     expect(send).toHaveBeenCalledTimes(1);
@@ -26,7 +26,7 @@ describe('createProgressReporter', () => {
     const r = createProgressReporter(send, 10_000, () => t);
     t = 3_000;
     r.flush(7, 100);
-    expect(send).toHaveBeenCalledWith(7, 100);
+    expect(send).toHaveBeenCalledWith(7, 100, 3_000);
     t = 12_999;
     r.tick(8, 100);
     expect(send).toHaveBeenCalledTimes(1);

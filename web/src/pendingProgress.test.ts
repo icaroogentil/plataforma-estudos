@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { HttpError } from './api';
 import { apagarPendente, enviarPendentes, lerPendente, listarPendentes, salvarPendente } from './pendingProgress';
 
 afterEach(() => {
@@ -61,9 +62,10 @@ describe('enviarPendentes', () => {
     salvarPendente(2, p(20));
     const send = vi.fn().mockResolvedValue(undefined);
     const r = await enviarPendentes(send);
-    expect(send).toHaveBeenCalledWith(1, { positionSec: 10, durationSec: 600 });
-    expect(send).toHaveBeenCalledWith(2, { positionSec: 20, durationSec: 600 });
-    expect(r).toEqual({ enviados: 2, falhas: 0 });
+    // o carimbo da observação vai junto: o servidor ignora o pendente se já tiver algo mais novo
+    expect(send).toHaveBeenCalledWith(1, { positionSec: 10, durationSec: 600, clientUpdatedAt: 1000 });
+    expect(send).toHaveBeenCalledWith(2, { positionSec: 20, durationSec: 600, clientUpdatedAt: 1000 });
+    expect(r).toEqual({ enviados: 2, falhas: 0, descartados: 0 });
     expect(listarPendentes()).toEqual([]);
   });
 
@@ -74,7 +76,7 @@ describe('enviarPendentes', () => {
       if (id === 1) throw new Error('rede');
     });
     const r = await enviarPendentes(send);
-    expect(r).toEqual({ enviados: 1, falhas: 1 });
+    expect(r).toEqual({ enviados: 1, falhas: 1, descartados: 0 });
     expect(lerPendente(1)).toEqual(p(10));
     expect(lerPendente(2)).toBeNull();
   });
@@ -86,5 +88,38 @@ describe('enviarPendentes', () => {
     });
     await enviarPendentes(send);
     expect(lerPendente(1)).toEqual(p(99, 2));
+  });
+
+  it('recusa definitiva do servidor (4xx, menos 408 e 429) descarta o pendente', async () => {
+    for (const [id, status] of [[1, 400], [2, 404], [3, 409]]) salvarPendente(id, p(id * 10));
+    const send = vi.fn(async (_id: number) => {
+      throw new HttpError(_id === 1 ? 400 : _id === 2 ? 404 : 409, 'Erro');
+    });
+    const r = await enviarPendentes(send);
+    expect(r).toEqual({ enviados: 0, falhas: 0, descartados: 3 });
+    expect(listarPendentes()).toEqual([]);
+  });
+
+  it('erro de rede, 5xx, 408 e 429 mantêm o pendente para nova tentativa', async () => {
+    const erros: Record<number, unknown> = { 1: new TypeError('rede'), 2: new HttpError(500, 'Erro'), 3: new HttpError(408, 'Erro'), 4: new HttpError(429, 'Erro') };
+    for (const id of [1, 2, 3, 4]) salvarPendente(id, p(id));
+    const r = await enviarPendentes(async (id) => {
+      throw erros[id];
+    });
+    expect(r).toEqual({ enviados: 0, falhas: 4, descartados: 0 });
+    expect(listarPendentes().map((x) => x.lessonId).sort()).toEqual([1, 2, 3, 4]);
+  });
+});
+
+describe('pendente válido', () => {
+  it('rejeita posição/duração negativas ou não numéricas', () => {
+    localStorage.setItem('estudos.pendente.1', JSON.stringify({ positionSec: -5, durationSec: 600, atualizadoEm: 1 }));
+    localStorage.setItem('estudos.pendente.2', JSON.stringify({ positionSec: 5, durationSec: -1, atualizadoEm: 1 }));
+    localStorage.setItem('estudos.pendente.3', JSON.stringify({ positionSec: 5, durationSec: 600, atualizadoEm: -1 }));
+    localStorage.setItem('estudos.pendente.4', JSON.stringify({ positionSec: 5, durationSec: 600, atualizadoEm: 1 }));
+    expect(lerPendente(1)).toBeNull();
+    expect(lerPendente(2)).toBeNull();
+    expect(lerPendente(3)).toBeNull();
+    expect(listarPendentes().map((x) => x.lessonId)).toEqual([4]);
   });
 });

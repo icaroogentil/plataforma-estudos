@@ -2,12 +2,13 @@
  * Fila local de progresso não enviado (por aparelho): `estudos.pendente.<aulaId>` guarda só o
  * ponto mais recente de cada aula. Nunca lança exceção (modo privado/cota cheia).
  */
+import { recusaDefinitiva } from './api';
 import { PREFIXO } from './prefs';
 
 export interface Pendente {
   positionSec: number;
   durationSec: number;
-  /** Quando foi gravado (ms desde a época). */
+  /** Quando a posição foi observada no aparelho (ms desde a época); vai ao servidor como `clientUpdatedAt`. */
   atualizadoEm: number;
 }
 
@@ -24,11 +25,8 @@ function padrao(): Storage | null {
 function valido(v: unknown): v is Pendente {
   if (typeof v !== 'object' || v === null) return false;
   const o = v as Record<string, unknown>;
-  return (
-    typeof o.positionSec === 'number' && Number.isFinite(o.positionSec) &&
-    typeof o.durationSec === 'number' && Number.isFinite(o.durationSec) &&
-    typeof o.atualizadoEm === 'number' && Number.isFinite(o.atualizadoEm)
-  );
+  const ok = (x: unknown) => typeof x === 'number' && Number.isFinite(x) && x >= 0;
+  return ok(o.positionSec) && ok(o.durationSec) && ok(o.atualizadoEm);
 }
 
 export function salvarPendente(lessonId: number, pendente: Pendente, storage: Storage | null = padrao()): void {
@@ -78,23 +76,32 @@ export function listarPendentes(storage: Storage | null = padrao()): (Pendente &
 }
 
 /**
- * Envia o pendente mais recente de cada aula conhecida e apaga a chave no sucesso
- * (a menos que um pendente mais novo tenha sido gravado durante o envio).
+ * Envia o pendente mais recente de cada aula conhecida (com o carimbo da observação, para o
+ * servidor ignorá-lo se já tiver algo mais novo) e apaga a chave no sucesso ou na recusa
+ * definitiva do servidor (4xx, exceto 408/429), a menos que um pendente mais novo tenha sido
+ * gravado durante o envio. Erro de rede e 5xx mantêm a chave para nova tentativa.
  */
 export async function enviarPendentes(
-  send: (lessonId: number, body: { positionSec: number; durationSec: number }) => Promise<unknown>,
+  send: (lessonId: number, body: { positionSec: number; durationSec: number; clientUpdatedAt: number }) => Promise<unknown>,
   storage: Storage | null = padrao(),
-): Promise<{ enviados: number; falhas: number }> {
+): Promise<{ enviados: number; falhas: number; descartados: number }> {
   let enviados = 0;
   let falhas = 0;
+  let descartados = 0;
+  const apagarSeIgual = (p: Pendente & { lessonId: number }) => {
+    if (lerPendente(p.lessonId, storage)?.atualizadoEm === p.atualizadoEm) apagarPendente(p.lessonId, storage);
+  };
   for (const p of listarPendentes(storage)) {
     try {
-      await send(p.lessonId, { positionSec: p.positionSec, durationSec: p.durationSec });
+      await send(p.lessonId, { positionSec: p.positionSec, durationSec: p.durationSec, clientUpdatedAt: p.atualizadoEm });
       enviados += 1;
-      if (lerPendente(p.lessonId, storage)?.atualizadoEm === p.atualizadoEm) apagarPendente(p.lessonId, storage);
-    } catch {
-      falhas += 1;
+      apagarSeIgual(p);
+    } catch (e) {
+      if (recusaDefinitiva(e)) {
+        descartados += 1;
+        apagarSeIgual(p);
+      } else falhas += 1;
     }
   }
-  return { enviados, falhas };
+  return { enviados, falhas, descartados };
 }
