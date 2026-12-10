@@ -40,3 +40,44 @@ export function lerTema(storage: Armazenamento | null = padrao()): Tema {
 export function salvarTema(tema: Tema, storage: Armazenamento | null = padrao()): void {
   gravar('tema', tema, storage);
 }
+
+export const VELOCIDADE_PADRAO = 1;
+export const VELOCIDADE_MIN = 0.5;
+export const VELOCIDADE_MAX = 3;
+export const VOLUME_PADRAO = 1;
+export const MUDO_PADRAO = false;
+
+/** Lê um número finito dentro de [min, max]; texto vazio ou inválido vira null. */
+function lerNumero(chave: string, min: number, max: number, storage: Armazenamento | null): number | null {
+  const bruto = ler(chave, storage);
+  if (bruto === null || bruto.trim() === '') return null;
+  const n = Number(bruto);
+  return Number.isFinite(n) && n >= min && n <= max ? n : null;
+}
+
+export function lerVelocidade(storage: Armazenamento | null = padrao()): number {
+  return lerNumero('velocidade', VELOCIDADE_MIN, VELOCIDADE_MAX, storage) ?? VELOCIDADE_PADRAO;
+}
+
+export function salvarVelocidade(velocidade: number, storage: Armazenamento | null = padrao()): void {
+  if (!Number.isFinite(velocidade) || velocidade < VELOCIDADE_MIN || velocidade > VELOCIDADE_MAX) return;
+  gravar('velocidade', String(velocidade), storage);
+}
+
+export function lerVolume(storage: Armazenamento | null = padrao()): number {
+  return lerNumero('volume', 0, 1, storage) ?? VOLUME_PADRAO;
+}
+
+export function salvarVolume(volume: number, storage: Armazenamento | null = padrao()): void {
+  if (!Number.isFinite(volume) || volume < 0 || volume > 1) return;
+  gravar('volume', String(volume), storage);
+}
+
+export function lerMudo(storage: Armazenamento | null = padrao()): boolean {
+  const v = ler('mudo', storage);
+  return v === 'true' ? true : v === 'false' ? false : MUDO_PADRAO;
+}
+
+export function salvarMudo(mudo: boolean, storage: Armazenamento | null = padrao()): void {
+  gravar('mudo', String(mudo), storage);
+}
