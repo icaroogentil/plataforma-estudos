@@ -2,8 +2,10 @@
 import '@testing-library/jest-dom/vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useLocation } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../components/Toast';
+import { ShortcutsHelpContext } from '../components/ShortcutsDialog';
 import { renderRoute as renderPlain } from '../test-utils';
 import { LessonPage } from './LessonPage';
 
@@ -757,5 +759,232 @@ describe('LessonPage: feedback e resiliência', () => {
       window.dispatchEvent(new Event('online'));
     });
     await waitFor(() => expect(screen.queryByText(/Sem conexão/)).toBeNull());
+  });
+});
+
+describe('LessonPage: teclado, anúncio e Media Session', () => {
+  const aula = (id: number, o: Record<string, unknown> = {}) => ({
+    ...lesson,
+    id,
+    title: id === 2 ? 'Segunda aula' : id === 3 ? 'Terceira aula' : 'Primeira aula',
+    prevId: id > 1 ? id - 1 : null,
+    nextId: id < 3 ? id + 1 : null,
+    attachments: [],
+    groupAttachments: [],
+    ...o,
+  });
+  function stubAulas() {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({ url, init });
+        const ok = (body: unknown) => ({ ok: true, status: 200, statusText: 'OK', json: async () => body });
+        const m = /^\/api\/lessons\/(\d)$/.exec(url);
+        if (m) return ok(aula(Number(m[1])));
+        if (url === '/api/courses/5') return ok(course);
+        if (url.startsWith('/api/progress/')) return ok({ positionSec: 120, durationSec: 600, completed: true });
+        return { ok: false, status: 404, statusText: 'Not Found', json: async () => ({}) };
+      }),
+    );
+    return calls;
+  }
+  function Probe() {
+    const l = useLocation();
+    return <output data-testid="loc">{l.pathname + l.search}</output>;
+  }
+  const montar = (url = '/aula/2', ajuda: () => void = () => {}) =>
+    renderApp(
+      <ShortcutsHelpContext.Provider value={ajuda}>
+        <LessonPage />
+        <Probe />
+      </ShortcutsHelpContext.Provider>,
+      url,
+    );
+  const tecla = (key: string, init: KeyboardEventInit = {}) =>
+    fireEvent.keyDown(document.body, { key, ...init });
+
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+    Reflect.deleteProperty(navigator, 'mediaSession');
+    vi.unstubAllGlobals();
+  });
+
+  it('K toca e pausa o vídeo da aula', async () => {
+    stubAulas();
+    montar();
+    await screen.findByRole('heading', { name: 'Segunda aula' });
+    const video = document.querySelector('video') as HTMLVideoElement;
+    const play = vi.fn().mockResolvedValue(undefined);
+    const pause = vi.fn();
+    Object.defineProperty(video, 'play', { value: play, configurable: true });
+    Object.defineProperty(video, 'pause', { value: pause, configurable: true });
+    Object.defineProperty(video, 'paused', { value: true, configurable: true });
+    tecla('k');
+    expect(play).toHaveBeenCalledTimes(1);
+    Object.defineProperty(video, 'paused', { value: false, configurable: true });
+    tecla('k');
+    expect(pause).toHaveBeenCalledTimes(1);
+  });
+
+  it('Shift+> muda a velocidade e persiste; o rótulo central aparece', async () => {
+    stubAulas();
+    montar();
+    await screen.findByRole('heading', { name: 'Segunda aula' });
+    const video = document.querySelector('video') as HTMLVideoElement;
+    Object.defineProperty(video, 'playbackRate', { writable: true, value: 1 });
+    tecla('>', { shiftKey: true });
+    expect(video.playbackRate).toBe(1.25);
+    fireEvent.rateChange(video);
+    expect(localStorage.getItem('estudos.velocidade')).toBe('1.25');
+    expect(document.querySelector('.rate-label')).toHaveTextContent('1,25x');
+  });
+
+  it('? pede a ajuda de atalhos', async () => {
+    stubAulas();
+    const ajuda = vi.fn();
+    montar('/aula/2', ajuda);
+    await screen.findByRole('heading', { name: 'Segunda aula' });
+    tecla('?', { shiftKey: true });
+    expect(ajuda).toHaveBeenCalledTimes(1);
+  });
+
+  it('atalhos não disparam ao digitar em um campo', async () => {
+    stubAulas();
+    const ajuda = vi.fn();
+    montar('/aula/2', ajuda);
+    await screen.findByRole('heading', { name: 'Segunda aula' });
+    const campo = document.createElement('input');
+    document.body.appendChild(campo);
+    campo.focus();
+    fireEvent.keyDown(campo, { key: '?', shiftKey: true });
+    fireEvent.keyDown(campo, { key: 't' });
+    campo.remove();
+    expect(ajuda).not.toHaveBeenCalled();
+    expect(document.querySelector('.lesson-page')).not.toHaveAttribute('data-teatro', 'true');
+  });
+
+  it('T alterna o modo teatro e persiste em estudos.teatro', async () => {
+    stubAulas();
+    montar();
+    await screen.findByRole('heading', { name: 'Segunda aula' });
+    const pagina = document.querySelector('.lesson-page') as HTMLElement;
+    expect(pagina).toHaveAttribute('data-teatro', 'false');
+    tecla('t');
+    expect(pagina).toHaveAttribute('data-teatro', 'true');
+    expect(localStorage.getItem('estudos.teatro')).toBe('true');
+    expect(screen.getByRole('button', { name: /modo teatro/i })).toHaveAttribute('aria-pressed', 'true');
+    tecla('t');
+    expect(pagina).toHaveAttribute('data-teatro', 'false');
+    expect(localStorage.getItem('estudos.teatro')).toBe('false');
+  });
+
+  it('o botão "Modo teatro" alterna e a preferência salva vale na próxima visita', async () => {
+    stubAulas();
+    const a = montar();
+    await screen.findByRole('heading', { name: 'Segunda aula' });
+    fireEvent.click(screen.getByRole('button', { name: /modo teatro/i }));
+    expect(localStorage.getItem('estudos.teatro')).toBe('true');
+    a.unmount();
+    montar();
+    await screen.findByRole('heading', { name: 'Segunda aula' });
+    expect(document.querySelector('.lesson-page')).toHaveAttribute('data-teatro', 'true');
+  });
+
+  it('Shift+N e Shift+P navegam para a próxima (com ?play=1) e a anterior', async () => {
+    stubAulas();
+    montar();
+    await screen.findByRole('heading', { name: 'Segunda aula' });
+    tecla('N', { shiftKey: true });
+    expect(await screen.findByRole('heading', { name: 'Terceira aula' })).toBeInTheDocument();
+    expect(screen.getByTestId('loc')).toHaveTextContent('/aula/3?play=1');
+    tecla('N', { shiftKey: true }); // última aula: sem próxima
+    expect(screen.getByTestId('loc')).toHaveTextContent('/aula/3?play=1');
+    tecla('P', { shiftKey: true });
+    expect(await screen.findByRole('heading', { name: 'Segunda aula' })).toBeInTheDocument();
+    expect(screen.getByTestId('loc')).toHaveTextContent('/aula/2');
+  });
+
+  it('Shift+C marca a aula como concluída', async () => {
+    const calls = stubAulas();
+    montar();
+    await screen.findByRole('heading', { name: 'Segunda aula' });
+    tecla('C', { shiftKey: true });
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/progress/2')).toBe(true));
+    const put = calls.find((c) => c.url === '/api/progress/2')!;
+    expect(JSON.parse(String(put.init!.body)).completed).toBe(true);
+  });
+
+  it('anuncia o título da nova aula numa região viva educada, sem anunciar a carga inicial', async () => {
+    stubAulas();
+    montar();
+    await screen.findByRole('heading', { name: 'Segunda aula' });
+    const regiao = document.querySelector('.lesson-announcer') as HTMLElement;
+    expect(regiao).toHaveAttribute('aria-live', 'polite');
+    expect(regiao).toBeEmptyDOMElement();
+    tecla('N', { shiftKey: true });
+    await screen.findByRole('heading', { name: 'Terceira aula' });
+    await waitFor(() => expect(regiao).toHaveTextContent('Aula: Terceira aula'));
+  });
+
+  it('o anúncio não rouba o foco do vídeo nem do que o usuário focou', async () => {
+    stubAulas();
+    montar();
+    await screen.findByRole('heading', { name: 'Segunda aula' });
+    const botao = screen.getByRole('button', { name: /modo teatro/i });
+    botao.focus();
+    tecla('N', { shiftKey: true });
+    await screen.findByRole('heading', { name: 'Terceira aula' });
+    expect(botao).toHaveFocus();
+  });
+
+  describe('Media Session', () => {
+    let handlers: Record<string, ((d?: unknown) => void) | null>;
+    let session: { metadata: unknown; playbackState: string; setActionHandler: ReturnType<typeof vi.fn>; setPositionState: ReturnType<typeof vi.fn> };
+    beforeEach(() => {
+      handlers = {};
+      session = {
+        metadata: null,
+        playbackState: 'none',
+        setActionHandler: vi.fn((a: string, h: ((d?: unknown) => void) | null) => {
+          handlers[a] = h;
+        }),
+        setPositionState: vi.fn(),
+      };
+      vi.stubGlobal('MediaMetadata', class { constructor(init: object) { Object.assign(this, init); } });
+      Object.defineProperty(navigator, 'mediaSession', { value: session, configurable: true });
+    });
+
+    it('define metadados (aula, curso, módulo) e navega com anterior/próxima', async () => {
+      stubAulas();
+      montar();
+      await screen.findByRole('heading', { name: 'Segunda aula' });
+      await waitFor(() => expect(session.metadata).toMatchObject({ title: 'Segunda aula', artist: 'Curso Exemplo', album: 'Módulo 01' }));
+      act(() => handlers.nexttrack?.());
+      expect(await screen.findByRole('heading', { name: 'Terceira aula' })).toBeInTheDocument();
+      expect(screen.getByTestId('loc')).toHaveTextContent('/aula/3?play=1');
+      await waitFor(() => expect(session.metadata).toMatchObject({ title: 'Terceira aula' }));
+      expect(handlers.nexttrack).toBeNull(); // última aula
+      act(() => handlers.previoustrack?.());
+      expect(await screen.findByRole('heading', { name: 'Segunda aula' })).toBeInTheDocument();
+    });
+
+    it('limpa os handlers ao sair da página', async () => {
+      stubAulas();
+      const a = montar();
+      await screen.findByRole('heading', { name: 'Segunda aula' });
+      await waitFor(() => expect(handlers.play).toBeTypeOf('function'));
+      a.unmount();
+      expect(handlers.play).toBeNull();
+      expect(handlers.seekto).toBeNull();
+    });
+
+    it('sem Media Session a página funciona normalmente', async () => {
+      Reflect.deleteProperty(navigator, 'mediaSession');
+      stubAulas();
+      montar();
+      expect(await screen.findByRole('heading', { name: 'Segunda aula' })).toBeInTheDocument();
+    });
   });
 });

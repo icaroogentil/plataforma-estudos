@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ReactNode } from 'react';
+import { createRef, type ReactNode } from 'react';
 import { VideoPlayer } from './VideoPlayer';
 
 afterEach(() => {
@@ -512,5 +512,87 @@ describe('VideoPlayer: demora para começar', () => {
     });
     fireEvent.error(video);
     expect(screen.queryByText(aviso)).not.toBeInTheDocument();
+  });
+
+  describe('rótulo central de velocidade', () => {
+    const regiao = () => document.querySelector('.rate-label') as HTMLElement;
+
+    it('a região viva educada existe vazia desde o início', () => {
+      setup(0);
+      expect(regiao()).toHaveAttribute('aria-live', 'polite');
+      expect(regiao()).toBeEmptyDOMElement();
+    });
+
+    it('mostra "1,5x" ao trocar pelo seletor e some depois de 1 s', () => {
+      vi.useFakeTimers();
+      setup(0);
+      fireEvent.change(screen.getByLabelText(/Velocidade/), { target: { value: '1.5' } });
+      expect(regiao()).toHaveTextContent('1,5x');
+      act(() => {
+        vi.advanceTimersByTime(999);
+      });
+      expect(regiao()).toHaveTextContent('1,5x');
+      act(() => {
+        vi.advanceTimersByTime(2);
+      });
+      expect(regiao()).toBeEmptyDOMElement();
+    });
+
+    it('mostra ao mudar pelo evento ratechange (atalho ou menu nativo) e reinicia o tempo', () => {
+      vi.useFakeTimers();
+      const { video } = setup(0);
+      (video as { playbackRate: number }).playbackRate = 1.25;
+      fireEvent.rateChange(video);
+      expect(regiao()).toHaveTextContent('1,25x');
+      act(() => {
+        vi.advanceTimersByTime(800);
+      });
+      (video as { playbackRate: number }).playbackRate = 1.5;
+      fireEvent.rateChange(video);
+      act(() => {
+        vi.advanceTimersByTime(800);
+      });
+      expect(regiao()).toHaveTextContent('1,5x');
+      act(() => {
+        vi.advanceTimersByTime(300);
+      });
+      expect(regiao()).toBeEmptyDOMElement();
+    });
+
+    it('não aparece ao reaplicar a velocidade salva (loadedmetadata)', () => {
+      localStorage.setItem('estudos.velocidade', '1.5');
+      const { video } = setup(0);
+      (video as { playbackRate: number }).playbackRate = 1;
+      fireEvent.loadedMetadata(video);
+      fireEvent.rateChange(video);
+      expect(regiao()).toBeEmptyDOMElement();
+    });
+
+    it('não repete o rótulo quando o evento traz a mesma velocidade', () => {
+      vi.useFakeTimers();
+      const { video } = setup(0);
+      fireEvent.change(screen.getByLabelText(/Velocidade/), { target: { value: '2' } });
+      act(() => {
+        vi.advanceTimersByTime(1100);
+      });
+      fireEvent.rateChange(video);
+      expect(regiao()).toBeEmptyDOMElement();
+    });
+
+    it('desmontar limpa o temporizador', () => {
+      vi.useFakeTimers();
+      setup(0);
+      const base = vi.getTimerCount();
+      fireEvent.change(screen.getByLabelText(/Velocidade/), { target: { value: '2' } });
+      expect(vi.getTimerCount()).toBe(base + 1);
+      cleanup();
+      expect(vi.getTimerCount()).toBeLessThanOrEqual(base);
+    });
+  });
+
+  it('expõe o <video> pelo videoRef (usado pelos atalhos e pela Media Session)', () => {
+    const videoRef = createRef<HTMLVideoElement>();
+    render(<VideoPlayer lessonId={1} src="/media/1" startAt={0} onProgress={vi.fn()} videoRef={videoRef} />);
+    expect(videoRef.current).toBe(document.querySelector('video'));
   });
 });

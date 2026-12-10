@@ -129,3 +129,15 @@ export function salvarOcultarConcluidas(cursoId: number, ocultar: boolean, stora
   const chave = chaveOcultar(cursoId);
   if (chave) gravar(chave, String(ocultar), storage);
 }
+
+export const TEATRO_PADRAO = false;
+
+/** Modo teatro da aula (lateral recolhida e vídeo mais largo). */
+export function lerTeatro(storage: Armazenamento | null = padrao()): boolean {
+  const v = ler('teatro', storage);
+  return v === 'true' ? true : v === 'false' ? false : TEATRO_PADRAO;
+}
+
+export function salvarTeatro(ligado: boolean, storage: Armazenamento | null = padrao()): void {
+  gravar('teatro', String(ligado), storage);
+}

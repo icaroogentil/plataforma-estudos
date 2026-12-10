@@ -8,6 +8,7 @@ import {
   lerAutoProxima,
   lerMudo,
   lerOcultarConcluidas,
+  lerTeatro,
   lerTema,
   lerVelocidade,
   lerVolume,
@@ -15,6 +16,7 @@ import {
   salvarAutoProxima,
   salvarMudo,
   salvarOcultarConcluidas,
+  salvarTeatro,
   salvarTema,
   salvarVelocidade,
   salvarVolume,
@@ -217,5 +219,24 @@ describe('prefs: ocultar concluídas por curso', () => {
   it('storage que lança erro não quebra', () => {
     expect(lerOcultarConcluidas(5, quebrado)).toBe(false);
     expect(() => salvarOcultarConcluidas(5, true, quebrado)).not.toThrow();
+  });
+});
+
+describe('modo teatro', () => {
+  afterEach(() => localStorage.clear());
+
+  it('padrão false, persiste em estudos.teatro e ignora valor inválido', () => {
+    expect(lerTeatro()).toBe(false);
+    salvarTeatro(true);
+    expect(localStorage.getItem('estudos.teatro')).toBe('true');
+    expect(lerTeatro()).toBe(true);
+    localStorage.setItem('estudos.teatro', 'talvez');
+    expect(lerTeatro()).toBe(false);
+  });
+
+  it('storage que lança erro não quebra', () => {
+    const quebrado = { getItem: () => { throw new Error('x'); }, setItem: () => { throw new Error('x'); } };
+    expect(lerTeatro(quebrado)).toBe(false);
+    expect(() => salvarTeatro(true, quebrado)).not.toThrow();
   });
 });

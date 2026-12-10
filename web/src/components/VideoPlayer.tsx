@@ -1,16 +1,19 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { formatDuration } from '../format';
 import { lerMudo, lerVelocidade, lerVolume, salvarMudo, salvarVelocidade, salvarVolume } from '../prefs';
 import '../styles/feedback.css';
+import '../styles/shortcuts.css';
 import { createProgressReporter } from '../progressReporter';
 import { Banner } from './Banner';
 import { Button } from './Button';
 import { Icon } from './Icon';
-import { PlayerToolbar } from './PlayerToolbar';
+import { PlayerToolbar, formatarVelocidade } from './PlayerToolbar';
 
 const PILULA_MS = 6000;
 /** Sem começar a tocar depois deste tempo, avisa que pode demorar. */
 const DEMORA_MS = 8000;
+/** Tempo do rótulo central de velocidade sobre o vídeo. */
+const ROTULO_MS = 1000;
 
 interface Props {
   /** Identifica a aula carregada; ao mudar, o mesmo <video> troca de fonte (mantém a tela cheia). */
@@ -24,6 +27,8 @@ interface Props {
   onProgress: (positionSec: number, durationSec: number, lessonId: number) => void;
   /** Cartão exibido sobre o vídeo quando ele termina. `replay` volta ao início e toca. */
   endCard?: (ctx: { replay: () => void }) => ReactNode;
+  /** Dá acesso ao <video> a quem está fora (atalhos de teclado, Media Session). */
+  videoRef?: RefObject<HTMLVideoElement | null>;
 }
 
 interface Snapshot {
@@ -34,11 +39,16 @@ interface Snapshot {
   sent: number | null;
 }
 
-export function VideoPlayer({ lessonId, src, startAt, autoPlay = false, onProgress, endCard }: Props) {
-  const ref = useRef<HTMLVideoElement>(null);
+export function VideoPlayer({ lessonId, src, startAt, autoPlay = false, onProgress, endCard, videoRef }: Props) {
+  const propria = useRef<HTMLVideoElement>(null);
+  const ref = videoRef ?? propria;
   const latest = useRef(onProgress);
   latest.current = onProgress;
   const [rate, setRate] = useState(lerVelocidade);
+  // Última velocidade conhecida: só uma mudança real mostra o rótulo central (não a reaplicação da preferência).
+  const rateRef = useRef(rate);
+  const [rotulo, setRotulo] = useState('');
+  const timerRotulo = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [pilula, setPilula] = useState(startAt > 0);
   const [terminou, setTerminou] = useState(false);
   const [erro, setErro] = useState(false);
@@ -82,12 +92,25 @@ export function VideoPlayer({ lessonId, src, startAt, autoPlay = false, onProgre
   };
   useEffect(() => () => {
     if (timerDemora.current !== undefined) clearTimeout(timerDemora.current);
+    if (timerRotulo.current !== undefined) clearTimeout(timerRotulo.current);
   }, []);
+
+  const mostrarRotulo = (r: number) => {
+    if (r === rateRef.current) return;
+    rateRef.current = r;
+    setRotulo(formatarVelocidade(r));
+    if (timerRotulo.current !== undefined) clearTimeout(timerRotulo.current);
+    timerRotulo.current = setTimeout(() => {
+      timerRotulo.current = undefined;
+      setRotulo('');
+    }, ROTULO_MS);
+  };
 
   // Preferências de reprodução: reaplica ao montar, ao trocar de aula e em loadedmetadata (o navegador pode zerar ao trocar o src).
   const aplicarPreferencias = (v: HTMLVideoElement) => {
     const velocidade = lerVelocidade();
     v.defaultPlaybackRate = velocidade;
+    rateRef.current = velocidade;
     if (v.playbackRate !== velocidade) v.playbackRate = velocidade;
     setRate(velocidade);
     const volume = lerVolume();
@@ -160,6 +183,7 @@ export function VideoPlayer({ lessonId, src, startAt, autoPlay = false, onProgre
   const mudarVelocidade = (next: number) => {
     setRate(next);
     salvarVelocidade(next);
+    mostrarRotulo(next);
     if (ref.current) ref.current.playbackRate = next;
   };
 
@@ -235,6 +259,7 @@ export function VideoPlayer({ lessonId, src, startAt, autoPlay = false, onProgre
             if (!Number.isFinite(r) || r <= 0) return;
             setRate(r);
             salvarVelocidade(r);
+            mostrarRotulo(r);
           }}
           onVolumeChange={(e) => {
             salvarVolume(e.currentTarget.volume);
@@ -279,6 +304,9 @@ export function VideoPlayer({ lessonId, src, startAt, autoPlay = false, onProgre
             setTerminou(true);
           }}
         />
+        <div className="rate-label" aria-live="polite" aria-atomic="true">
+          {rotulo ? <span className="rate-label-text">{rotulo}</span> : null}
+        </div>
         {terminou && endCard ? <Fragment key={lessonId}>{endCard({ replay: recomecar })}</Fragment> : null}
         {demora && !erro ? (
           <div className="player-hint" role="status">

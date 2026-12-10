@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { CourseTreeDto, LessonDetailDto } from '../../../shared/dto';
 import { api } from '../api';
 import { AttachmentList } from '../components/AttachmentList';
@@ -8,14 +8,20 @@ import { Banner } from '../components/Banner';
 import { CourseOutline } from '../components/CourseOutline';
 import { EndCard } from '../components/EndCard';
 import { ErrorState } from '../components/ErrorState';
+import { Icon } from '../components/Icon';
 import { LessonActions } from '../components/LessonActions';
+import { useShortcutsHelp } from '../components/ShortcutsDialog';
 import { Skeleton } from '../components/Skeleton';
 import { useToast } from '../components/Toast';
 import { VideoPlayer } from '../components/VideoPlayer';
 import { afterLesson, findLesson, lessonPosition, remainingSec, setLessonCompleted } from '../courseTree';
 import { formatDuration } from '../format';
+import { useMediaSession } from '../hooks/useMediaSession';
 import { useOnline } from '../hooks/useOnline';
 import { usePageTitle } from '../hooks/usePageTitle';
+import { usePlayerShortcuts } from '../hooks/usePlayerShortcuts';
+import { lerTeatro, salvarTeatro } from '../prefs';
+import '../styles/shortcuts.css';
 import { apagarPendente, enviarPendentes, lerPendente, listarPendentes, salvarPendente } from '../pendingProgress';
 import { backoffMs } from '../progressReporter';
 
@@ -109,6 +115,72 @@ export function LessonPage() {
 
   usePageTitle(lessonQ.data?.title ?? 'Aula', lessonQ.data?.courseName);
 
+  // ===== Teclado, modo teatro, anúncio e Media Session (hooks antes dos retornos antecipados) =====
+  const navigate = useNavigate();
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const abrirAjuda = useShortcutsHelp();
+  const [teatro, setTeatro] = useState(lerTeatro);
+  const teatroRef = useRef(teatro);
+  const [anuncio, setAnuncio] = useState('');
+  const acoes = useRef({ toggleCompleted: () => {} });
+  const dados = lessonQ.data;
+  const prevId = dados?.prevId ?? null;
+  const nextId = dados?.nextId ?? null;
+
+  const alternarTeatro = useCallback(() => {
+    const novo = !teatroRef.current;
+    teatroRef.current = novo;
+    setTeatro(novo);
+    salvarTeatro(novo);
+    setAnuncio(novo ? 'Modo teatro ativado' : 'Modo teatro desativado');
+  }, []);
+  // Próxima continua um gesto do usuário (atalho ou tela de bloqueio): pede para tocar. Anterior não.
+  const irParaProxima = () => {
+    if (nextId) navigate(`/aula/${nextId}?play=1`);
+  };
+  const irParaAnterior = () => {
+    if (prevId) navigate(`/aula/${prevId}`);
+  };
+
+  usePlayerShortcuts({
+    enabled: dados !== undefined,
+    videoRef,
+    onTheater: alternarTeatro,
+    onHelp: abrirAjuda,
+    onNext: irParaProxima,
+    onPrev: irParaAnterior,
+    onToggleCompleted: () => acoes.current.toggleCompleted(),
+  });
+
+  const arvore = courseQ.data?.root;
+  useMediaSession({
+    enabled: dados !== undefined && !dados.missing,
+    videoRef,
+    title: dados?.title,
+    artist: dados?.courseName,
+    album: (arvore && dados ? lessonPosition(arvore, dados.id)?.module?.name : undefined) ?? dados?.groupName,
+    onPrev: prevId ? irParaAnterior : undefined,
+    onNext: nextId ? irParaProxima : undefined,
+  });
+
+  // Ao trocar de aula, a região viva anuncia o título novo. O foco fica por conta do useRouteFocus (h1) da casca:
+  // o anúncio não move o foco. A primeira aula carregada não é anunciada (a página já é anunciada pelo título).
+  const anunciada = useRef<number | null>(null);
+  const tituloAtual = dados?.title;
+  const idAtual = dados?.id;
+  const emTransicao = lessonQ.isPlaceholderData;
+  useEffect(() => {
+    if (idAtual === undefined || emTransicao) return;
+    if (anunciada.current === null) {
+      anunciada.current = idAtual;
+      return;
+    }
+    if (anunciada.current !== idAtual) {
+      anunciada.current = idAtual;
+      setAnuncio(`Aula: ${tituloAtual}`);
+    }
+  }, [idAtual, tituloAtual, emTransicao]);
+
   if (lessonQ.isPending) {
     return (
       <div className="lesson-page lesson-loading" aria-busy="true">
@@ -196,6 +268,7 @@ export function LessonPage() {
     const dur = (own && last.current.dur) || lesson.durationSec || 0;
     await changeCompleted(lesson, want, pos, dur);
   };
+  acoes.current.toggleCompleted = () => void toggleCompleted();
 
   const startAt =
     lesson.completed && lesson.durationSec && lesson.positionSec >= 0.9 * lesson.durationSec ? 0 : lesson.positionSec;
@@ -218,7 +291,10 @@ export function LessonPage() {
   ].filter(Boolean);
 
   return (
-    <div className="lesson-page" aria-busy={lessonQ.isPlaceholderData || undefined}>
+    <div className="lesson-page" data-teatro={teatro} aria-busy={lessonQ.isPlaceholderData || undefined}>
+      <div className="lesson-announcer visually-hidden" aria-live="polite" aria-atomic="true">
+        {anuncio}
+      </div>
       <div className="lesson-layout">
         <div className="lesson-main">
           <div className="lesson-player">
@@ -230,6 +306,7 @@ export function LessonPage() {
                 src={`/media/${lesson.id}`}
                 startAt={startAt}
                 autoPlay={autoPlay}
+                videoRef={videoRef}
                 onProgress={(p, d, lessonId) => {
                   last.current = { lessonId, pos: p, dur: d };
                   void save(lessonId, p, d);
@@ -243,6 +320,12 @@ export function LessonPage() {
                   />
                 )}
               />
+            )}
+            {lesson.missing ? null : (
+              <button type="button" className="pt-btn theater-toggle" aria-pressed={teatro} onClick={alternarTeatro}>
+                <Icon name="sidebar" size={18} />
+                <span>Modo teatro</span>
+              </button>
             )}
           </div>
           <header className="lesson-head">
