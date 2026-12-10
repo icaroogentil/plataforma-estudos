@@ -36,6 +36,9 @@ describe('getLibrary', () => {
         totalLessons: 3,
         completedLessons: 0,
         continueLessonId: 1,
+        continueLessonTitle: 'Introdução',
+        continueGroupName: 'Módulo 01',
+        lastStudiedAt: null,
       },
     ]);
     progress(db, 1, 1, 1000);
@@ -74,6 +77,78 @@ describe('getLibrary continueLessonId', () => {
     progress(db, 2, 0, 2000, 30);
     progress(db, 1, 1, 1000);
     expect(getLibrary(db)[0].continueLessonId).toBe(2);
+  });
+});
+
+describe('getLibrary continueLessonTitle / continueGroupName / lastStudiedAt', () => {
+  it('sem progresso: primeira aula, e lastStudiedAt nulo', () => {
+    const { db } = setup();
+    const [c] = getLibrary(db);
+    expect(c.continueLessonTitle).toBe('Introdução');
+    expect(c.continueGroupName).toBe('Módulo 01');
+    expect(c.lastStudiedAt).toBeNull();
+  });
+  it('com progresso: título e grupo da aula a continuar; lastStudiedAt é o maior updated_at', () => {
+    const { db } = setup();
+    progress(db, 1, 1, 1000);
+    progress(db, 2, 0, 2000, 40);
+    const [c] = getLibrary(db);
+    expect(c.continueLessonId).toBe(2);
+    expect(c.continueLessonTitle).toBe('Segunda aula');
+    expect(c.continueGroupName).toBe('Módulo 01');
+    expect(c.lastStudiedAt).toBe(2000);
+  });
+  it('última concluída aponta para a próxima, com título e grupo dela', () => {
+    const { db } = setup();
+    progress(db, 2, 1, 3000);
+    progress(db, 1, 1, 1000);
+    const [c] = getLibrary(db);
+    expect(c.continueLessonId).toBe(3);
+    expect(c.continueLessonTitle).toBe('Terceira aula');
+    expect(c.continueGroupName).toBe('Módulo 02');
+    expect(c.lastStudiedAt).toBe(3000);
+  });
+  it('lastStudiedAt ignora aula ausente', () => {
+    const { db } = setup();
+    progress(db, 1, 0, 1000, 5);
+    progress(db, 3, 0, 9000, 5);
+    db.prepare('UPDATE lesson SET missing = 1 WHERE id = 3').run();
+    expect(getLibrary(db)[0].lastStudiedAt).toBe(1000);
+  });
+});
+
+describe('getLibrary ordenação', () => {
+  it('em andamento (recente primeiro), não iniciados (nome), concluídos (recente primeiro), ausentes (nome)', () => {
+    const db = openDb(':memory:');
+    const ids: Record<string, number[]> = {};
+    for (const [i, name] of ['A Novo', 'B Novo', 'C Andamento Antigo', 'D Andamento Recente', 'E Concluido Antigo', 'F Concluido Recente', 'G Ausente', 'H Ausente'].entries()) {
+      seedCourse(db, name);
+      ids[name] = [i * 3 + 1, i * 3 + 2, i * 3 + 3];
+    }
+    progress(db, ids['C Andamento Antigo'][0], 0, 1000, 5);
+    progress(db, ids['D Andamento Recente'][0], 0, 5000, 5);
+    for (const l of ids['E Concluido Antigo']) progress(db, l, 1, 2000);
+    for (const l of ids['F Concluido Recente']) progress(db, l, 1, 6000);
+    for (const n of ['G Ausente', 'H Ausente']) db.prepare('UPDATE course SET missing = 1 WHERE name = ?').run(n);
+    progress(db, ids['H Ausente'][0], 0, 9999, 5);
+    expect(getLibrary(db).map((c) => c.name)).toEqual([
+      'D Andamento Recente',
+      'C Andamento Antigo',
+      'A Novo',
+      'B Novo',
+      'F Concluido Recente',
+      'E Concluido Antigo',
+      'G Ausente',
+      'H Ausente',
+    ]);
+  });
+  it('desempata por nome natural quando lastStudiedAt é igual', () => {
+    const db = openDb(':memory:');
+    seedCourse(db, 'Curso 10');
+    seedCourse(db, 'Curso 2');
+    progress(db, 1, 0, 1000, 5);
+    progress(db, 4, 0, 1000, 5);
+    expect(getLibrary(db).map((c) => c.name)).toEqual(['Curso 2', 'Curso 10']);
   });
 });
 

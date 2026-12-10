@@ -71,22 +71,50 @@ export function getLibrary(db: Db): LibraryCourseDto[] {
     const next = order.slice(idx + 1).find((id) => !completed(id));
     return next ?? lastId;
   };
-  return courses
-    .sort((a, b) => compareNatural(a.name, b.name))
-    .map((c) => {
-      const s = stats.get(c.id) as { total: number; done: number };
-      const lastRow = last.get(c.id) as { id: number } | undefined;
-      return {
-        id: c.id,
-        name: c.name,
-        status: c.status,
-        missing: c.missing === 1,
-        percent: percentOf(s.done, s.total),
-        totalLessons: s.total,
-        completedLessons: s.done,
-        continueLessonId: continueFor(c.id, lastRow?.id),
-      };
-    });
+  const lastAt = db.prepare(
+    `SELECT MAX(p.updated_at) AS at FROM progress p JOIN lesson l ON l.id = p.lesson_id
+     WHERE l.course_id = ? AND l.missing = 0`,
+  );
+  const lessonInfo = db.prepare(
+    'SELECT l.title AS title, g.name AS groupName FROM lesson l JOIN grp g ON g.id = l.group_id WHERE l.id = ?',
+  );
+  const items = courses.map((c) => {
+    const s = stats.get(c.id) as { total: number; done: number };
+    const lastRow = last.get(c.id) as { id: number } | undefined;
+    const continueLessonId = continueFor(c.id, lastRow?.id);
+    const info =
+      continueLessonId === null ? undefined : (lessonInfo.get(continueLessonId) as { title: string; groupName: string } | undefined);
+    const dto: LibraryCourseDto = {
+      id: c.id,
+      name: c.name,
+      status: c.status,
+      missing: c.missing === 1,
+      percent: percentOf(s.done, s.total),
+      totalLessons: s.total,
+      completedLessons: s.done,
+      continueLessonId,
+      continueLessonTitle: info?.title ?? null,
+      continueGroupName: info?.groupName ?? null,
+      lastStudiedAt: (lastAt.get(c.id) as { at: number | null }).at,
+    };
+    return dto;
+  });
+  // 0 em andamento, 1 não iniciado, 2 concluído, 3 pasta ausente
+  const rank = (c: LibraryCourseDto): number => {
+    if (c.missing) return 3;
+    if (c.lastStudiedAt === null) return 1;
+    return c.totalLessons > 0 && c.completedLessons === c.totalLessons ? 2 : 0;
+  };
+  return items.sort((a, b) => {
+    const ra = rank(a);
+    const rb = rank(b);
+    if (ra !== rb) return ra - rb;
+    if (ra === 0 || ra === 2) {
+      const diff = (b.lastStudiedAt ?? 0) - (a.lastStudiedAt ?? 0);
+      if (diff !== 0) return diff;
+    }
+    return compareNatural(a.name, b.name);
+  });
 }
 
 interface AttachmentRow {

@@ -9,6 +9,10 @@ export interface LibraryCourseDto {
   totalLessons: number;
   completedLessons: number;
   continueLessonId: number | null;
+  continueLessonTitle: string | null;
+  continueGroupName: string | null;
+  /** epoch ms do último progress.updated_at do curso; null se nunca estudou */
+  lastStudiedAt: number | null;
 }
 
 export interface TreeAttachmentDto {
