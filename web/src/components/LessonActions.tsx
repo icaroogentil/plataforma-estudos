@@ -44,7 +44,6 @@ export function LessonActions({ completed, prevId, nextId, nextTitle, onToggle }
         variant="secondary"
         className="la-toggle"
         icon={completed ? 'check-circle' : 'check'}
-        aria-pressed={completed}
         aria-label={completed ? 'Desmarcar como concluída' : 'Marcar como concluída'}
         onClick={onToggle}
       >

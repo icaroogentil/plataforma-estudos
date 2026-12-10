@@ -31,17 +31,17 @@ describe('LessonActions', () => {
     expect(screen.getByRole('button', { name: /Próxima/ })).toBeDisabled();
   });
 
-  it('Concluir alterna com aria-pressed e chama onToggle', () => {
+  it('Concluir tem um só mecanismo de estado (rótulo), sem aria-pressed, e chama onToggle', () => {
     const onToggle = montar();
     const btn = screen.getByRole('button', { name: 'Marcar como concluída' });
-    expect(btn).toHaveAttribute('aria-pressed', 'false');
+    expect(btn).not.toHaveAttribute('aria-pressed');
     fireEvent.click(btn);
     expect(onToggle).toHaveBeenCalledTimes(1);
   });
 
-  it('concluída: rótulo de desmarcar, aria-pressed true e Próxima vira primária', () => {
+  it('concluída: rótulo de desmarcar, sem aria-pressed, e Próxima vira primária', () => {
     montar({ completed: true });
-    expect(screen.getByRole('button', { name: 'Desmarcar como concluída' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Desmarcar como concluída' })).not.toHaveAttribute('aria-pressed');
     expect(screen.getByRole('link', { name: /Próxima/ })).toHaveClass('btn-primary');
   });
 
