@@ -354,6 +354,29 @@ describe('integridade do progresso (servidor falso com estado)', () => {
     expect(localStorage.getItem('estudos.pendente.1')).toBeNull();
   });
 
+  it('P7: um reenvio que começou antes de uma nova falha não apaga a faixa ao terminar', async () => {
+    localStorage.setItem('estudos.pendente.99', JSON.stringify({ positionSec: 10, durationSec: 600, atualizadoEm: 1 }));
+    let release99: () => void = () => {};
+    fakeServer({ 1: 0 }, {
+      put: (id) => (id === 99 ? new Promise<void>((r) => (release99 = r)) : undefined),
+      fail: (id) => (id === 99 ? 404 : 'rede'),
+    });
+    renderApp(<LessonPage />, '/aula/1');
+    await screen.findByRole('heading', { name: 'Aula 1' });
+    const v = video();
+    prepare(v, 0);
+    fireEvent.loadedMetadata(v);
+    prepare(v, 50);
+    fireEvent.pause(v); // falha de rede enquanto o reenvio do 99 ainda está no ar
+    expect(await screen.findByText(/Não foi possível salvar o progresso/)).toBeInTheDocument();
+    release99();
+    await tick(30);
+    expect(screen.getByText(/Não foi possível salvar o progresso/)).toBeInTheDocument();
+    expect(screen.queryByText('Progresso salvo')).toBeNull();
+    expect(localStorage.getItem('estudos.pendente.1')).not.toBeNull();
+    expect(localStorage.getItem('estudos.pendente.99')).toBeNull();
+  });
+
   it('P8: resposta atrasada de um PUT de posição não desfaz o Concluir', async () => {
     let releaseResp: () => void = () => {};
     let first = true;

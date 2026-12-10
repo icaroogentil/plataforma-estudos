@@ -74,6 +74,8 @@ export function LessonPage() {
   const saveFailedRef = useRef(false);
   saveFailedRef.current = saveFailed;
   const flushing = useRef(false);
+  // Conta falhas de salvamento: um reenvio só apaga a faixa se nenhuma falha nova aconteceu enquanto ele rodava.
+  const falhaSeq = useRef(0);
   // Conta cliques em Concluir/Desfazer: uma resposta que chega depois de um clique não é "automática" e não
   // pode desfazer a conclusão escolhida (P8).
   const manualSeq = useRef(0);
@@ -110,6 +112,7 @@ export function LessonPage() {
     flushing.current = true;
     try {
       const manualAtStart = manualSeq.current;
+      const falhaAtStart = falhaSeq.current;
       const { enviados, falhas } = await enviarPendentes(async (lessonId, body) => {
         const p = await api.saveProgress(lessonId, body);
         aplicarProgresso(lessonId, p, body.clientUpdatedAt, manualSeq.current === manualAtStart);
@@ -126,7 +129,7 @@ export function LessonPage() {
         if (saveFailedRef.current) setAttempt((a) => a + 1);
         return;
       }
-      if (saveFailedRef.current) {
+      if (saveFailedRef.current && falhaSeq.current === falhaAtStart) {
         toast.show({ message: 'Progresso salvo', tone: 'success' });
         setSaveFailed(false);
         setAttempt(0);
@@ -331,6 +334,8 @@ export function LessonPage() {
       // Recusa definitiva (aula removida, corpo inválido): guardar para reenviar não adianta.
       if (recusaDefinitiva(e)) return;
       salvarPendente(lessonId, { positionSec: pos, durationSec: dur, atualizadoEm: observedAt });
+      falhaSeq.current += 1;
+      saveFailedRef.current = true;
       setSaveFailed(true);
     }
   };
