@@ -1,8 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { ProgressBar } from '../components/ProgressBar';
+import { Banner } from '../components/Banner';
+import { Button } from '../components/Button';
+import { ContinueHero } from '../components/ContinueHero';
+import { CourseCard } from '../components/CourseCard';
+import { ErrorState } from '../components/ErrorState';
+import { ScanSummary } from '../components/ScanSummary';
+import { Skeleton } from '../components/Skeleton';
+import { pickContinueCourse } from '../continueCourse';
 import { usePageTitle } from '../hooks/usePageTitle';
 
 export function LibraryPage() {
@@ -28,43 +34,47 @@ export function LibraryPage() {
     seen.current = { value: finishedAt };
   }, [scan.data, finishedAt, qc]);
 
-  const result = scan.data?.result;
+  const courses = library.data;
+  const hero = courses ? pickContinueCourse(courses) : null;
   return (
-    <section>
-      <header className="lesson-nav">
+    <section className="library">
+      <header className="library-header">
         <h1>Cursos</h1>
-        <button type="button" disabled={running || start.isPending} onClick={() => start.mutate()}>
-          {running ? 'Atualizando…' : 'Atualizar'}
-        </button>
+        <Button variant="secondary" icon="refresh" loading={running || start.isPending} loadingLabel="Atualizando…" onClick={() => start.mutate()}>
+          Atualizar
+        </Button>
       </header>
-      {scan.data?.error ? <p role="alert">Falha na varredura: {scan.data.error}</p> : null}
-      {result?.warnings.map((w) => (
-        <p key={w} role="status">⚠ {w}</p>
-      ))}
-      {result?.info.map((i) => (
-        <p key={i} className="muted">{i}</p>
-      ))}
-      {library.isPending ? <p>Carregando…</p> : null}
-      {library.isError ? <p role="alert">Não foi possível carregar a biblioteca.</p> : null}
-      {library.data?.length === 0 ? <p>Nenhum curso encontrado na pasta configurada.</p> : null}
-      <ul className="cards">
-        {library.data?.map((c) => (
-          <li key={c.id} className="card">
-            <h2>{c.name}</h2>
-            {c.status === 'novo' ? (
-              <Link to={`/revisao/${c.id}`} className="badge">Novo</Link>
-            ) : null}
-            {c.missing ? <span className="badge warn">pasta ausente</span> : null}
-            <ProgressBar percent={c.percent} label={`Progresso de ${c.name}`} />
-            <span>{c.percent}%</span>
-            <span className="muted">
-              {c.completedLessons}/{c.totalLessons} aulas
-            </span>
-            <Link to={`/curso/${c.id}`}>Abrir curso</Link>
-            {c.continueLessonId ? <Link to={`/aula/${c.continueLessonId}`}>Continuar</Link> : null}
-          </li>
-        ))}
-      </ul>
+      {running ? <Banner tone="info">Atualizando a biblioteca… você pode continuar estudando.</Banner> : null}
+      {library.isPending ? (
+        <div className="library-skeleton">
+          <Skeleton label="Carregando cursos…" height={140} />
+          <Skeleton height={120} />
+          <Skeleton height={120} />
+        </div>
+      ) : null}
+      {library.isError ? (
+        <ErrorState title="Não foi possível carregar a biblioteca" description="Verifique a conexão com o servidor." onRetry={() => void library.refetch()} />
+      ) : null}
+      {courses?.length === 0 ? (
+        <ErrorState
+          alert={false}
+          icon="folder"
+          title="Nenhum curso encontrado na pasta configurada"
+          description="Coloque as pastas dos cursos na pasta configurada no servidor e toque em Atualizar."
+        />
+      ) : null}
+      {hero ? <ContinueHero course={hero} /> : null}
+      {courses && courses.length > 0 ? (
+        <section aria-labelledby="library-courses-heading">
+          <h2 id="library-courses-heading" className="library-section-title">Seus cursos ({courses.length})</h2>
+          <div className="course-grid">
+            {courses.map((c) => (
+              <CourseCard key={c.id} course={c} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+      <ScanSummary scan={scan.data} onRetry={() => start.mutate()} />
     </section>
   );
 }

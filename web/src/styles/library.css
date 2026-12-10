@@ -1,0 +1,83 @@
+/* Biblioteca: bloco Continuar, cards de curso, capa gerada e resumo da varredura */
+.library { display: flex; flex-direction: column; gap: var(--sp-5); }
+.library-header { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.library-header h1 { margin: 0; font-family: var(--font-serif); font-size: var(--fs-display); }
+.library-section-title { margin: 0 0 var(--sp-3); font-size: var(--fs-h2); }
+.library-skeleton { display: flex; flex-direction: column; gap: var(--sp-3); }
+
+/* Capa gerada (cores: contraste >= 7, ver cover.ts) */
+:root, :root[data-theme="light"] {
+}
+:root[data-theme="dark"] {
+  --cover-1-bg: #24402E; --cover-1-fg: #DDE8DF;
+  --cover-2-bg: #233A55; --cover-2-fg: #DCE4EE;
+  --cover-3-bg: #5A2A18; --cover-3-fg: #F2DDD3;
+  --cover-4-bg: #4D3A0A; --cover-4-fg: #F1E6C8;
+  --cover-5-bg: #43284A; --cover-5-fg: #E8DCEA;
+  --cover-6-bg: #3F382B; --cover-6-fg: #ECE6DA;
+}
+.course-cover[data-cover="0"] { background: var(--cover-1-bg); color: var(--cover-1-fg); }
+.course-cover[data-cover="1"] { background: var(--cover-2-bg); color: var(--cover-2-fg); }
+.course-cover[data-cover="2"] { background: var(--cover-3-bg); color: var(--cover-3-fg); }
+.course-cover[data-cover="3"] { background: var(--cover-4-bg); color: var(--cover-4-fg); }
+.course-cover[data-cover="4"] { background: var(--cover-5-bg); color: var(--cover-5-fg); }
+.course-cover[data-cover="5"] { background: var(--cover-6-bg); color: var(--cover-6-fg); }
+.course-cover {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 56px; height: 56px; border-radius: var(--radius-md);
+  font-family: var(--font-serif); font-weight: 600; font-size: 1.25rem; letter-spacing: .02em; user-select: none;
+}
+.course-cover[data-shape="1"] { border-radius: var(--radius-lg); }
+.course-cover[data-shape="2"] { border-radius: var(--radius-sm); }
+@media (max-width: 767px) { .course-cover { width: 48px; height: 48px; font-size: 1.1rem; } }
+
+/* Continuar estudando */
+.continue-card {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--sp-4);
+  padding: var(--sp-4); background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow-2);
+}
+.continue-body { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.continue-overline { margin: 0; font-size: var(--fs-xs); letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); overflow-wrap: anywhere; }
+.continue-title { margin: 0; font-family: var(--font-serif); font-size: var(--fs-title); line-height: 1.2; overflow-wrap: anywhere; }
+.continue-meta { margin: 0; font-size: var(--fs-sm); color: var(--text-2); }
+@media (max-width: 767px) {
+  .continue-card { grid-template-columns: auto 1fr; }
+  .continue-action { grid-column: 1 / -1; width: 100%; min-height: 48px; }
+}
+
+/* Cards de curso */
+.course-grid { display: grid; gap: var(--sp-3); grid-template-columns: 1fr; }
+@media (min-width: 768px) { .course-grid { grid-template-columns: repeat(2, 1fr); gap: var(--sp-4); } }
+.course-card {
+  position: relative; display: flex; gap: var(--sp-4); align-items: flex-start; padding: var(--sp-4);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-1);
+}
+.course-card:hover { border-color: var(--border-strong); }
+.course-card:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.course-card-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.course-card-name { margin: 0; font-size: var(--fs-h2); font-weight: 600; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.course-card-stretch { color: var(--text); text-decoration: none; }
+.course-card-stretch:focus-visible { outline: none; }
+.course-card-stretch::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius-lg); }
+.course-card-badges { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.course-card-badges a.badge-ui { position: relative; z-index: 1; text-decoration: none; }
+.course-card-stats { margin: 0; display: flex; gap: var(--sp-2); align-items: baseline; font-size: var(--fs-sm); color: var(--text-2); }
+.course-card-percent { font-weight: 600; color: var(--text); }
+.course-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin-top: var(--sp-1); }
+.course-card-actions .btn, .course-card-link { position: relative; z-index: 1; }
+.course-card-link { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: var(--tap); font-weight: 500; font-size: var(--fs-sm); color: var(--accent); text-decoration: none; }
+.course-card-link:hover { text-decoration: underline; }
+.course-card.is-missing .progress-fill { background: var(--text-3); }
+.course-card.is-missing .course-cover { opacity: .7; }
+
+/* Resumo da varredura */
+.scan-summary { display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--text-2); }
+.scan-summary-line { margin: 0; }
+.scan-details > summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+.scan-details > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.scan-group h3 { margin: var(--sp-2) 0 var(--sp-1); font-size: var(--fs-sm); color: var(--text); }
+.scan-group ul { margin: 0; padding-left: var(--sp-4); list-style: none; }
+.scan-group li { margin: 2px 0; }
+.scan-details:not(.scan-info) .scan-group li span { color: var(--warn-icon, var(--text-2)); }
+.scan-info { color: var(--text-3); }
