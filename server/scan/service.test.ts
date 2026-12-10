@@ -110,7 +110,7 @@ describe('ScanService', () => {
         const service = new ScanService({ root, db, probe: probeOf({ durationSec: 10, indexAtEnd: false }) });
         const result = await service.run();
         expect(result.courses).toBe(2);
-        expect(result.warnings).toContain('Curso Exemplo: ilegível: Bloqueada');
+        expect(result.warnings.filter((w) => w.startsWith('Curso Exemplo: 1 arquivo(s) ilegível(is)') && w.includes('Bloqueada'))).toHaveLength(1);
         const lib = getLibrary(db);
         expect(lib.map((c) => c.name)).toEqual(['Curso Exemplo', 'Curso Zeta']);
         expect(lib.every((c) => !c.missing)).toBe(true);
@@ -120,4 +120,42 @@ describe('ScanService', () => {
       }
     },
   );
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'agrega arquivos ilegíveis em um único aviso com código e exemplos',
+    async () => {
+      const dir = path.join(root, 'Curso Beta');
+      fs.mkdirSync(dir);
+      const files = ['B01 - A.mp4', 'B02 - B.mp4', 'B03 - C.mp4', 'B04 - D.mp4'];
+      for (const f of files) fs.writeFileSync(path.join(dir, f), `conteudo-${f}`);
+      const locked = files.slice(0, 3).map((f) => path.join(dir, f));
+      for (const f of locked) fs.chmodSync(f, 0o000);
+      try {
+        const db = openDb(':memory:');
+        const service = new ScanService({ root, db, probe: probeOf({ durationSec: 10, indexAtEnd: false }) });
+        const result = await service.run();
+        const agg = result.warnings.filter((w) => w.includes('ilegível(is)'));
+        expect(agg).toHaveLength(1);
+        expect(agg[0]).toContain('Curso Beta: 3 arquivo(s) ilegível(is)');
+        expect(agg[0]).toContain('EACCES');
+        expect(agg[0]).toContain('Manter sempre neste dispositivo');
+        expect(agg[0].match(/B0\d - \w\.mp4/g)!.length).toBeLessThanOrEqual(3);
+        expect(result.warnings.filter((w) => w.includes('arquivo ilegível:'))).toEqual([]);
+        const beta = getLibrary(db).find((c) => c.name === 'Curso Beta')!;
+        expect(beta.totalLessons).toBe(4);
+      } finally {
+        for (const f of locked) fs.chmodSync(f, 0o644);
+      }
+    },
+  );
+
+  it('arquivo sem vínculo vira informação, não aviso', async () => {
+    const mod = path.join(root, 'Curso Exemplo', 'Módulo 01');
+    fs.writeFileSync(path.join(mod, 'Solto sem relacao.pdf'), 'x');
+    const db = openDb(':memory:');
+    const service = new ScanService({ root, db, probe: probeOf({ durationSec: 10, indexAtEnd: false }) });
+    const result = await service.run();
+    expect(result.info.some((i) => /vínculo/.test(i) && !i.includes('⚠'))).toBe(true);
+    expect(result.warnings.filter((w) => /vínculo/.test(w))).toEqual([]);
+  });
 });

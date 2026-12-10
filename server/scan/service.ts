@@ -24,6 +24,26 @@ interface Deps {
   now?: () => number;
 }
 
+interface Unreadable {
+  rel: string;
+  code: string | null;
+}
+
+const errCode = (err: unknown): string | null => {
+  const code = (err as NodeJS.ErrnoException | null)?.code;
+  return typeof code === 'string' && code ? code : null;
+};
+
+function unreadableWarning(dir: string, items: Unreadable[]): string {
+  const codes = [...new Set(items.map((i) => i.code).filter((c): c is string => c !== null))];
+  const examples = items.slice(0, 3).map((i) => i.rel.split(path.sep).join('/'));
+  return (
+    `${dir}: ${items.length} arquivo(s) ilegível(is) (${codes.length ? codes.join(', ') : 'erro desconhecido'}). ` +
+    `Exemplos: ${examples.join('; ')}. ` +
+    'Se forem arquivos do OneDrive, use "Manter sempre neste dispositivo" na pasta de cursos.'
+  );
+}
+
 export class ScanService {
   private status: ScanStatusDto = { running: false, startedAt: null, finishedAt: null, error: null, result: null };
   private current: Promise<ScanResultDto> | null = null;
@@ -85,13 +105,16 @@ export class ScanService {
     const { root, db, probe } = this.deps;
     const now = this.deps.now ?? Date.now;
     const abs = path.join(root, dir);
-    const unreadable: string[] = [];
-    const nodes = await walkDir(abs, (p) => unreadable.push(path.relative(abs, p) || '.'));
-    for (const rel of unreadable) warnings.push(`${dir}: ilegível: ${rel.split(path.sep).join('/')}`);
+    const unreadable: Unreadable[] = [];
+    const nodes = await walkDir(abs, (p, err) =>
+      unreadable.push({ rel: path.relative(abs, p) || '.', code: errCode(err) }),
+    );
     const course = buildCourse(dir, nodes, getOverrides(db, dir));
     warnings.push(...course.warnings.map((w) => `${dir}: ${w}`));
+    info.push(...course.notes.map((n) => `${dir}: ${n}`));
 
-    const fingerprints = await this.fingerprints(abs, dir, course, warnings);
+    const fingerprints = await this.fingerprints(abs, dir, course, unreadable);
+    if (unreadable.length > 0) warnings.push(unreadableWarning(dir, unreadable));
     const applied = applyScan(db, { dirName: dir, course, fingerprints, now: now() });
     if (applied.isNew) onNew();
 
@@ -117,7 +140,7 @@ export class ScanService {
     abs: string,
     dir: string,
     course: ScannedCourse,
-    warnings: string[],
+    unreadable: Unreadable[],
   ): Promise<Map<string, string>> {
     const known = knownFiles(this.deps.db, dir);
     const flat = flattenCourse(course);
@@ -130,9 +153,9 @@ export class ScanService {
       }
       try {
         out.set(file.path, await fingerprint(path.join(abs, file.path)));
-      } catch {
+      } catch (err) {
         out.set(file.path, `unreadable:${file.path}`);
-        warnings.push(`${dir}: arquivo ilegível: ${file.path}`);
+        unreadable.push({ rel: file.path, code: errCode(err) });
       }
     }
     return out;

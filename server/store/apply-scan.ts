@@ -24,7 +24,7 @@ export function applyScan(db: Db, input: ApplyInput): ApplyResult {
     const fp = (p: string): string => fingerprints.get(p) ?? '';
 
     // 1. curso
-    const warningsJson = JSON.stringify(course.warnings);
+    const warningsJson = JSON.stringify([...course.warnings, ...course.notes]);
     const existing = db.prepare('SELECT id FROM course WHERE dir_name = ?').get(dirName) as { id: number } | undefined;
     let courseId: number;
     let isNew = false;

@@ -44,5 +44,8 @@ export interface ScannedGroup {
 export interface ScannedCourse {
   name: string;
   root: ScannedGroup;
+  /** Problemas reais (ex.: padrão de código inválido). */
   warnings: string[];
+  /** Informações sem gravidade (ex.: arquivos sem vínculo). */
+  notes: string[];
 }

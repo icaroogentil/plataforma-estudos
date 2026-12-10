@@ -50,7 +50,8 @@ describe('buildCourse', () => {
     expect(tenth.lessons).toEqual([]);
     expect(tenth.attachments).toHaveLength(1);
     // o deck solto ao lado de uma aula sem vínculo gera aviso; o grupo só de anexos não
-    expect(course.warnings).toEqual(['1 arquivo foi para o grupo por não ter vínculo']);
+    expect(course.notes).toEqual(['1 arquivo foi para o grupo por não ter vínculo']);
+    expect(course.warnings).toEqual([]);
   });
 
   it('vincula por nome-base quando não há código', () => {

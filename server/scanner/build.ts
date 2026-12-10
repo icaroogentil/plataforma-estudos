@@ -116,6 +116,7 @@ function buildGroup(name: string, relPath: string, nodes: FsNode[], ctx: Ctx): S
 
 export function buildCourse(name: string, children: FsNode[], overrides: CourseOverrides = {}): ScannedCourse {
   const warnings: string[] = [];
+  const notes: string[] = [];
   let codePattern: RegExp | undefined;
   if (overrides.codePattern) {
     try {
@@ -131,7 +132,7 @@ export function buildCourse(name: string, children: FsNode[], overrides: CourseO
     unlinked: 0,
   };
   const root = buildGroup(name, '', children, ctx);
-  if (ctx.unlinked === 1) warnings.push('1 arquivo foi para o grupo por não ter vínculo');
-  else if (ctx.unlinked > 1) warnings.push(`${ctx.unlinked} arquivos foram para o grupo por não terem vínculo`);
-  return { name, root, warnings };
+  if (ctx.unlinked === 1) notes.push('1 arquivo foi para o grupo por não ter vínculo');
+  else if (ctx.unlinked > 1) notes.push(`${ctx.unlinked} arquivos foram para o grupo por não terem vínculo`);
+  return { name, root, warnings, notes };
 }
