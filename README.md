@@ -6,7 +6,7 @@ Especificação: `docs/superpowers/specs/2026-12-09-plataforma-estudos-design.md
 
 ## Requisitos
 
-- Node 22 ou mais novo
+- Node 22.13 ou mais novo (o banco usa o SQLite embutido do Node, `node:sqlite`, experimental no Node 22; o aviso foi silenciado nos scripts, então nada precisa ser compilado)
 - `ffprobe` (vem com o FFmpeg) no PATH, ou `FFPROBE_PATH` no `.env`
 - Tailscale instalado e logado nesta máquina
 
