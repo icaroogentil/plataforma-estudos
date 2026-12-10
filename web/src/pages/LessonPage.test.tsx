@@ -132,7 +132,7 @@ describe('LessonPage', () => {
     await waitFor(() => {
       const put = calls.find((c) => c.url === '/api/progress/2');
       expect(put).toBeDefined();
-      expect(JSON.parse(String(put!.init!.body))).toEqual({ positionSec: 120, durationSec: 600, completed: true });
+      expect(JSON.parse(String(put!.init!.body))).toEqual({ positionSec: 120, durationSec: 600, completed: true, clientUpdatedAt: expect.any(Number) });
     });
     expect(await screen.findByRole('button', { name: 'Desmarcar como concluída' })).toBeInTheDocument();
   });
@@ -170,7 +170,7 @@ describe('LessonPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Marcar como concluída' }));
     await waitFor(() => expect(calls.some((c) => c.url === '/api/progress/2')).toBe(true));
     const put = calls.find((c) => c.url === '/api/progress/2')!;
-    expect(JSON.parse(String(put.init!.body))).toEqual({ positionSec: 10, durationSec: 120, completed: true });
+    expect(JSON.parse(String(put.init!.body))).toEqual({ positionSec: 10, durationSec: 120, completed: true, clientUpdatedAt: expect.any(Number) });
   });
 
   it('a conclusão automática recarrega o curso (lista lateral)', async () => {
@@ -311,6 +311,22 @@ describe('LessonPage: layout', () => {
     const lateral = screen.getByRole('complementary', { name: 'Conteúdo do curso' });
     expect(within(lateral).getByRole('link', { name: /Concluída: Aula 2/ })).toBeInTheDocument();
     release(undefined);
+  });
+
+  it('percentual otimista arredonda para baixo, como o servidor (364 de 365 não vira 100%)', async () => {
+    stubMatchMedia(true);
+    const grande = { ...fullCourse, totalLessons: 365, completedLessons: 363, percent: (363 * 100) / 365 };
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const ok = (body: unknown) => ({ ok: true, status: 200, statusText: 'OK', json: async () => body });
+      if (url === '/api/lessons/2') return ok({ ...lesson, title: 'Aula 2' });
+      if (url === '/api/courses/5') return ok(grande);
+      if (url === '/api/progress/2') return new Promise(() => {}); // o PUT não responde: vale o otimista
+      return { ok: false, status: 404, statusText: 'Not Found', json: async () => ({}) };
+    }));
+    renderRoute(<LessonPage />, '/aula/:id', '/aula/2');
+    await screen.findByText(/363\/365/);
+    fireEvent.click(await screen.findByRole('button', { name: 'Marcar como concluída' }));
+    expect(await screen.findByText('99% · 364/365')).toBeInTheDocument();
   });
 
   it('se o PUT falha, reverte o Concluir e avisa', async () => {
@@ -520,7 +536,7 @@ describe('LessonPage: fim da aula e troca para a próxima', () => {
     prepare(video, 0); // o navegador zera ao trocar o src
     fireEvent.click(screen.getByRole('link', { name: /Próxima/ }));
     await screen.findByRole('heading', { name: 'Aula 2' });
-    await waitFor(() => expect(putsFor(calls, 1)).toEqual([{ positionSec: 500, durationSec: 600 }]));
+    await waitFor(() => expect(putsFor(calls, 1)).toEqual([{ positionSec: 500, durationSec: 600, clientUpdatedAt: expect.any(Number) }]));
 
     // eventos da fonte nova antes do loadedmetadata não gravam 0 na aula 2
     fireEvent.timeUpdate(video);
@@ -530,7 +546,7 @@ describe('LessonPage: fim da aula e troca para a próxima', () => {
     fireEvent.loadedMetadata(video);
     expect(video.currentTime).toBe(97);
     fireEvent.pause(video);
-    await waitFor(() => expect(putsFor(calls, 2)).toEqual([{ positionSec: 97, durationSec: 600 }]));
+    await waitFor(() => expect(putsFor(calls, 2)).toEqual([{ positionSec: 97, durationSec: 600, clientUpdatedAt: expect.any(Number) }]));
   });
 
   it('a aula concluída com ≥ 90% recomeça do zero ao ser aberta pelo cartão de fim', async () => {
@@ -677,7 +693,7 @@ describe('LessonPage: feedback e resiliência', () => {
       window.dispatchEvent(new Event('online'));
     });
     await waitFor(() => expect(localStorage.getItem('estudos.pendente.2')).toBeNull());
-    expect(puts().at(-1)).toEqual({ positionSec: 300, durationSec: 600 });
+    expect(puts().at(-1)).toEqual({ positionSec: 300, durationSec: 600, clientUpdatedAt: salvo.atualizadoEm }); // reenvia com o carimbo da observação
     await waitFor(() => expect(screen.queryByText(/Nova tentativa/)).toBeNull());
     expect(await screen.findByText('Progresso salvo')).toBeInTheDocument();
   });
@@ -724,8 +740,8 @@ describe('LessonPage: feedback e resiliência', () => {
     );
     renderRoute(<LessonPage />, '/aula/:id', '/aula/2');
     await waitFor(() => expect(localStorage.length).toBe(0));
-    expect(calls).toContain('PUT /api/progress/2 {"positionSec":77,"durationSec":600}');
-    expect(calls).toContain('PUT /api/progress/9 {"positionSec":5,"durationSec":100}');
+    expect(calls).toContain('PUT /api/progress/2 {"positionSec":77,"durationSec":600,"clientUpdatedAt":1}');
+    expect(calls).toContain('PUT /api/progress/9 {"positionSec":5,"durationSec":100,"clientUpdatedAt":1}');
   });
 
   it('localStorage que lança erro não quebra a falha de salvamento', async () => {
@@ -892,6 +908,16 @@ describe('LessonPage: teclado, anúncio e Media Session', () => {
     expect(document.querySelector('.lesson-page')).toHaveAttribute('data-teatro', 'true');
   });
 
+  it('o botão "Modo teatro" fica na barra do player, ao lado dos outros controles', async () => {
+    stubAulas();
+    montar();
+    await screen.findByRole('heading', { name: 'Segunda aula' });
+    const botoes = screen.getAllByRole('button', { name: /modo teatro/i });
+    expect(botoes).toHaveLength(1);
+    expect(botoes[0].closest('.player-toolbar')).not.toBeNull();
+    expect(botoes[0]).toHaveAttribute('aria-pressed', 'false');
+  });
+
   it('Shift+N e Shift+P navegam para a próxima (com ?play=1) e a anterior', async () => {
     stubAulas();
     montar();
@@ -923,6 +949,11 @@ describe('LessonPage: teclado, anúncio e Media Session', () => {
     const regiao = document.querySelector('.lesson-announcer') as HTMLElement;
     expect(regiao).toHaveAttribute('aria-live', 'polite');
     expect(regiao).toBeEmptyDOMElement();
+    // Com o foco no player (o caso de quem usa o teclado no vídeo) o anúncio é pela região viva; fora do player
+    // o foco vai para o h1 (ver LessonPage.focus.test.tsx).
+    const video = document.querySelector('video') as HTMLVideoElement;
+    video.tabIndex = 0;
+    video.focus();
     tecla('N', { shiftKey: true });
     await screen.findByRole('heading', { name: 'Terceira aula' });
     await waitFor(() => expect(regiao).toHaveTextContent('Aula: Terceira aula'));

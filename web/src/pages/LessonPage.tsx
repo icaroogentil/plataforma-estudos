@@ -1,14 +1,13 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import type { CourseTreeDto, LessonDetailDto } from '../../../shared/dto';
-import { api } from '../api';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import type { CourseTreeDto, LessonDetailDto, ProgressDto } from '../../../shared/dto';
+import { api, recusaDefinitiva } from '../api';
 import { AttachmentList } from '../components/AttachmentList';
 import { Banner } from '../components/Banner';
 import { CourseOutline } from '../components/CourseOutline';
 import { EndCard } from '../components/EndCard';
 import { ErrorState } from '../components/ErrorState';
-import { Icon } from '../components/Icon';
 import { LessonActions } from '../components/LessonActions';
 import { useShortcutsHelp } from '../components/ShortcutsDialog';
 import { Skeleton } from '../components/Skeleton';
@@ -40,7 +39,8 @@ function applyCompleted(qc: ReturnType<typeof useQueryClient>, lessonId: number,
     const before = findLesson(old.root, lessonId)?.lesson.completed;
     if (before === undefined || before === completed) return old;
     const completedLessons = Math.max(0, old.completedLessons + (completed ? 1 : -1));
-    const percent = old.totalLessons > 0 ? (completedLessons * 100) / old.totalLessons : old.percent;
+    // floor, como o servidor: 364 de 365 não pode virar 100%
+    const percent = old.totalLessons > 0 ? Math.floor((completedLessons * 100) / old.totalLessons) : old.percent;
     return { ...old, root: setLessonCompleted(old.root, lessonId, completed), completedLessons, percent };
   });
 }
@@ -52,7 +52,15 @@ export function LessonPage() {
   const qc = useQueryClient();
   const toast = useToast();
   // Ao trocar de aula, mantém a anterior na tela até a nova chegar: o <video> não é desmontado (preserva a tela cheia).
-  const lessonQ = useQuery({ queryKey: ['lesson', id], queryFn: () => api.lesson(id), placeholderData: keepPreviousData });
+  // Uma aula já em cache é sempre buscada de novo (o ponto pode ter mudado em outro aparelho); o cache é exibido
+  // enquanto isso e o player refaz o seek se o ponto mudar antes de o usuário interagir.
+  const lessonQ = useQuery({
+    queryKey: ['lesson', id],
+    queryFn: () => api.lesson(id),
+    placeholderData: keepPreviousData,
+    staleTime: 0,
+    refetchOnMount: 'always',
+  });
   const courseId = lessonQ.data?.courseId;
   const courseQ = useQuery({
     queryKey: ['course', courseId],
@@ -66,17 +74,49 @@ export function LessonPage() {
   const saveFailedRef = useRef(false);
   saveFailedRef.current = saveFailed;
   const flushing = useRef(false);
-  // Conta cliques em Concluir/Desfazer: uma resposta que chega depois de um clique não é "automática".
+  // Conta cliques em Concluir/Desfazer: uma resposta que chega depois de um clique não é "automática" e não
+  // pode desfazer a conclusão escolhida (P8).
   const manualSeq = useRef(0);
+  // Momento da observação (ms) da última posição aplicada ao cache, por aula: resposta atrasada não regride.
+  const ultimaObservacao = useRef(new Map<number, number>());
+
+  /**
+   * Aplica a resposta do servidor (a verdade dele) ao cache da aula: posição/duração se esta observação não for
+   * mais velha que a última aplicada; conclusão só se `comConclusao` (nenhum clique manual desde o envio).
+   */
+  const aplicarProgresso = useCallback(
+    (lessonId: number, p: ProgressDto, observedAt: number, comConclusao: boolean) => {
+      const anterior = ultimaObservacao.current.get(lessonId);
+      const posicaoNova = anterior === undefined || observedAt >= anterior;
+      if (posicaoNova) ultimaObservacao.current.set(lessonId, observedAt);
+      if (!posicaoNova && !comConclusao) return;
+      qc.setQueryData<LessonDetailDto>(['lesson', lessonId], (old) => {
+        if (!old) return old;
+        const next = { ...old };
+        if (posicaoNova) {
+          next.positionSec = p.positionSec;
+          if (p.durationSec > 0) next.durationSec = p.durationSec;
+        }
+        if (comConclusao) next.completed = p.completed;
+        return next;
+      });
+    },
+    [qc],
+  );
 
   // Reenvia a fila local (último progresso pendente de cada aula conhecida).
   const retryPending = useCallback(async () => {
     if (flushing.current) return;
     flushing.current = true;
     try {
+      const manualAtStart = manualSeq.current;
       const { enviados, falhas } = await enviarPendentes(async (lessonId, body) => {
         const p = await api.saveProgress(lessonId, body);
-        qc.setQueryData<LessonDetailDto>(['lesson', lessonId], (old) => (old ? { ...old, completed: p.completed } : old));
+        aplicarProgresso(lessonId, p, body.clientUpdatedAt, manualSeq.current === manualAtStart);
+        // Um GET da aula que saiu antes deste envio traz o ponto velho: cancela o que estiver em voo (sem dados ainda,
+        // o invalidate sozinho reaproveitaria essa busca) e busca de novo.
+        await qc.cancelQueries({ queryKey: ['lesson', lessonId] });
+        void qc.invalidateQueries({ queryKey: ['lesson', lessonId] });
       });
       if (enviados > 0) {
         void qc.invalidateQueries({ queryKey: ['course'] });
@@ -94,7 +134,7 @@ export function LessonPage() {
     } finally {
       flushing.current = false;
     }
-  }, [qc, toast]);
+  }, [qc, toast, aplicarProgresso]);
   const retryRef = useRef(retryPending);
   retryRef.current = retryPending;
 
@@ -163,27 +203,50 @@ export function LessonPage() {
     onNext: nextId ? irParaProxima : undefined,
   });
 
-  // Ao trocar de aula, a região viva anuncia o título novo. O foco fica por conta do useRouteFocus (h1) da casca:
-  // o anúncio não move o foco. A primeira aula carregada não é anunciada (a página já é anunciada pelo título).
-  const anunciada = useRef<number | null>(null);
+  // Foco e anúncio da aula (a casca não mexe no foco nesta rota: `data-route-focus="self"`). Regra, um mecanismo
+  // por troca e só quando a aula da rota já está na tela (nunca com o título antigo do keepPreviousData):
+  // - foco dentro do player (vídeo, barra): fica lá e a região viva anuncia "Aula: <título>";
+  // - foco em outro lugar (ou perdido): vai para o h1, que é lido pelo leitor de tela; a região viva não repete.
+  // A carga direta da aula (primeira entrada do histórico) não move o foco nem anuncia: o título da página basta.
+  const location = useLocation();
+  const cargaDireta = useRef(location.key === 'default');
+  const tratada = useRef<number | null>(null);
+  const playerArea = useRef<HTMLDivElement>(null);
+  const tituloRef = useRef<HTMLHeadingElement>(null);
   const tituloAtual = dados?.title;
   const idAtual = dados?.id;
   const emTransicao = lessonQ.isPlaceholderData;
   useEffect(() => {
-    if (idAtual === undefined || emTransicao) return;
-    if (anunciada.current === null) {
-      anunciada.current = idAtual;
+    if (idAtual === undefined || emTransicao || idAtual !== id || tratada.current === idAtual) return;
+    const primeira = tratada.current === null;
+    tratada.current = idAtual;
+    if (primeira && cargaDireta.current) return;
+    const ativo = document.activeElement;
+    if (ativo && ativo !== document.body && playerArea.current?.contains(ativo)) {
+      setAnuncio(`Aula: ${tituloAtual}`);
       return;
     }
-    if (anunciada.current !== idAtual) {
-      anunciada.current = idAtual;
-      setAnuncio(`Aula: ${tituloAtual}`);
+    const h1 = tituloRef.current;
+    if (!h1) return;
+    if (!h1.hasAttribute('tabindex')) h1.setAttribute('tabindex', '-1');
+    h1.focus();
+  }, [idAtual, tituloAtual, emTransicao, id]);
+
+  // Aula em tela (não a anterior mantida durante a transição): Desfazer usa a posição atual do player.
+  const aulaNaTela = useRef<number | null>(null);
+  aulaNaTela.current = emTransicao ? null : (idAtual ?? null);
+  const posicaoAtual = (lessonId: number): { pos: number; dur: number } | null => {
+    if (last.current.lessonId !== lessonId) return null;
+    const v = videoRef.current;
+    if (aulaNaTela.current === lessonId && v && Number.isFinite(v.duration) && v.duration > 0) {
+      return { pos: v.currentTime, dur: v.duration };
     }
-  }, [idAtual, tituloAtual, emTransicao]);
+    return { pos: last.current.pos, dur: last.current.dur };
+  };
 
   if (lessonQ.isPending) {
     return (
-      <div className="lesson-page lesson-loading" aria-busy="true">
+      <div className="lesson-page lesson-loading" aria-busy="true" data-route-focus="self">
         <Skeleton label="Carregando aula…" height="auto" className="lesson-skeleton-video" />
         <Skeleton variant="text" width="40%" />
         <Skeleton variant="text" width="70%" height={28} />
@@ -210,9 +273,11 @@ export function LessonPage() {
       qc.cancelQueries({ queryKey: ['course', target.courseId] }),
     ]);
     applyCompleted(qc, target.id, target.courseId, want);
+    const observedAt = Date.now();
     try {
-      const p = await api.saveProgress(target.id, { positionSec: pos, durationSec: dur, completed: want });
+      const p = await api.saveProgress(target.id, { positionSec: pos, durationSec: dur, completed: want, clientUpdatedAt: observedAt });
       applyCompleted(qc, target.id, target.courseId, p.completed);
+      aplicarProgresso(target.id, p, observedAt, true);
       setSaveFailed(false);
       void qc.invalidateQueries({ queryKey: ['course', target.courseId] });
       void qc.invalidateQueries({ queryKey: ['library'] });
@@ -225,43 +290,54 @@ export function LessonPage() {
   };
 
   // O progresso pode ser da aula anterior (enviado ao trocar de aula): usa o id recebido, não o da aula em tela.
-  const save = async (lessonId: number, pos: number, dur: number) => {
-    const startedAt = Date.now();
+  // `observedAt` vai ao servidor como clientUpdatedAt: se ele já tiver algo mais novo, ignora e devolve o guardado.
+  const save = async (lessonId: number, pos: number, dur: number, observedAt: number = Date.now()) => {
     const manualAtStart = manualSeq.current;
     try {
       const before = qc.getQueryData<LessonDetailDto>(['lesson', lessonId]);
-      const p = await api.saveProgress(lessonId, { positionSec: pos, durationSec: dur });
-      qc.setQueryData<LessonDetailDto>(['lesson', lessonId], (old) => (old ? { ...old, completed: p.completed } : old));
+      const p = await api.saveProgress(lessonId, { positionSec: pos, durationSec: dur, clientUpdatedAt: observedAt });
+      const semClique = manualSeq.current === manualAtStart;
+      aplicarProgresso(lessonId, p, observedAt, semClique);
       const courseOfLesson = before?.courseId ?? lesson.courseId;
       if (p.completed !== before?.completed) {
         void qc.invalidateQueries({ queryKey: ['course', courseOfLesson] });
         void qc.invalidateQueries({ queryKey: ['library'] });
       }
       // O servidor concluiu sozinho (passou de 90%) sem clique do usuário: avisa, com Desfazer.
-      if (before && !before.completed && p.completed && manualSeq.current === manualAtStart) {
+      if (before && !before.completed && p.completed && semClique) {
         toast.show({
           message: 'Aula concluída automaticamente',
           action: {
             label: 'Desfazer',
-            onAction: () => void changeCompleted({ id: lessonId, courseId: courseOfLesson }, false, p.positionSec, p.durationSec),
+            // Posição de agora (o usuário pode ter continuado assistindo depois do aviso), não a do aviso.
+            onAction: () => {
+              const atual = posicaoAtual(lessonId) ?? { pos: p.positionSec, dur: p.durationSec };
+              void changeCompleted({ id: lessonId, courseId: courseOfLesson }, false, atual.pos, atual.dur);
+            },
           },
         });
       }
-      // Este envio é mais novo que o pendente gravado antes dele: descarta.
+      // Este envio é mais novo que o pendente gravado antes dele: descarta (o servidor ignoraria o pendente).
       const pend = lerPendente(lessonId);
-      if (pend && pend.atualizadoEm <= startedAt) apagarPendente(lessonId);
-      if (listarPendentes().length === 0) {
-        if (saveFailedRef.current) toast.show({ message: 'Progresso salvo', tone: 'success' });
+      if (pend && pend.atualizadoEm <= observedAt) apagarPendente(lessonId);
+      // A faixa de falha segue a falha em memória: salvou, some; o resto da fila vai em seguida.
+      if (saveFailedRef.current) {
+        toast.show({ message: 'Progresso salvo', tone: 'success' });
         setSaveFailed(false);
         setAttempt(0);
+        if (listarPendentes().length > 0) void retryRef.current();
       }
-    } catch {
-      salvarPendente(lessonId, { positionSec: pos, durationSec: dur, atualizadoEm: Date.now() });
+    } catch (e) {
+      // Recusa definitiva (aula removida, corpo inválido): guardar para reenviar não adianta.
+      if (recusaDefinitiva(e)) return;
+      salvarPendente(lessonId, { positionSec: pos, durationSec: dur, atualizadoEm: observedAt });
       setSaveFailed(true);
     }
   };
 
   const toggleCompleted = async () => {
+    // Durante a troca de aula a tela ainda mostra a anterior: não age sobre ela.
+    if (lessonQ.isPlaceholderData) return;
     const want = !lesson.completed;
     const own = last.current.lessonId === lesson.id;
     const pos = (own && last.current.pos) || lesson.positionSec;
@@ -270,8 +346,10 @@ export function LessonPage() {
   };
   acoes.current.toggleCompleted = () => void toggleCompleted();
 
-  const startAt =
-    lesson.completed && lesson.durationSec && lesson.positionSec >= 0.9 * lesson.durationSec ? 0 : lesson.positionSec;
+  // Um pendente local mais avançado (ainda não aceito pelo servidor) vale na retomada.
+  const pendente = lerPendente(lesson.id);
+  const pontoSalvo = pendente && pendente.positionSec > lesson.positionSec ? pendente.positionSec : lesson.positionSec;
+  const startAt = lesson.completed && lesson.durationSec && pontoSalvo >= 0.9 * lesson.durationSec ? 0 : pontoSalvo;
 
   const tree = courseQ.data?.root;
   const pos = tree ? lessonPosition(tree, lesson.id) : null;
@@ -291,13 +369,13 @@ export function LessonPage() {
   ].filter(Boolean);
 
   return (
-    <div className="lesson-page" data-teatro={teatro} aria-busy={lessonQ.isPlaceholderData || undefined}>
+    <div className="lesson-page" data-teatro={teatro} aria-busy={lessonQ.isPlaceholderData || undefined} data-route-focus="self">
       <div className="lesson-announcer visually-hidden" aria-live="polite" aria-atomic="true">
         {anuncio}
       </div>
       <div className="lesson-layout">
         <div className="lesson-main">
-          <div className="lesson-player">
+          <div className="lesson-player" ref={playerArea}>
             {lesson.missing ? (
               <Banner tone="warn">O arquivo desta aula não foi encontrado na pasta.</Banner>
             ) : (
@@ -307,9 +385,10 @@ export function LessonPage() {
                 startAt={startAt}
                 autoPlay={autoPlay}
                 videoRef={videoRef}
-                onProgress={(p, d, lessonId) => {
+                teatro={{ ativo: teatro, onToggle: alternarTeatro }}
+                onProgress={(p, d, lessonId, observedAt) => {
                   last.current = { lessonId, pos: p, dur: d };
-                  void save(lessonId, p, d);
+                  void save(lessonId, p, d, observedAt);
                 }}
                 endCard={({ replay }) => (
                   <EndCard
@@ -321,16 +400,12 @@ export function LessonPage() {
                 )}
               />
             )}
-            {lesson.missing ? null : (
-              <button type="button" className="pt-btn theater-toggle" aria-pressed={teatro} onClick={alternarTeatro}>
-                <Icon name="sidebar" size={18} />
-                <span>Modo teatro</span>
-              </button>
-            )}
           </div>
           <header className="lesson-head">
             <p className="lesson-eyebrow">{context}</p>
-            <h1 className="lesson-title">{lesson.title}</h1>
+            <h1 className="lesson-title" ref={tituloRef}>
+              {lesson.title}
+            </h1>
             {meta.length > 0 ? <p className="lesson-meta">{meta.join(' · ')}</p> : null}
           </header>
           {!online ? <Banner tone="warn">Sem conexão. O progresso será salvo quando voltar.</Banner> : null}
