@@ -35,6 +35,10 @@ tailscale serve --bg 3000
 
 Confirme com `tailscale serve status`. A URL `https://<nome-da-maquina>.<tailnet>.ts.net` funciona em casa e fora, com o mesmo progresso. Não use `tailscale funnel` (exporia o serviço à internet pública).
 
+## Instalar como app
+
+O site pode ser instalado como app (tela cheia, sem barra do navegador, sem service worker). No iPhone, abra a URL do `tailscale serve` no Safari e use Compartilhar > Adicionar à Tela de Início. No Android, abra no Chrome e use o menu > Instalar app. A instalação exige HTTPS, que o `tailscale serve` já fornece. No iOS o app instalado guarda armazenamento separado do Safari: preferências como tema e velocidade não são compartilhadas entre os dois (o progresso das aulas fica no servidor e continua o mesmo).
+
 ## Iniciar com o Windows
 
 No PowerShell, na pasta do repositório:
