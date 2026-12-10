@@ -434,6 +434,8 @@ describe('CoursePage: troca de curso', () => {
     const outro = { ...curso(), id: 6, name: 'Outro Curso' };
     mockFetch({ '/api/courses/5': curso(), '/api/courses/6': outro, '/api/library': biblioteca(3) });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    // curso 6 já em cache: a troca é instantânea (sem passar pelo esqueleto), o caso em que o estado vazaria
+    client.setQueryData(['course', 6], outro);
     render(
       <QueryClientProvider client={client}>
         <MemoryRouter initialEntries={['/curso/5']}>
