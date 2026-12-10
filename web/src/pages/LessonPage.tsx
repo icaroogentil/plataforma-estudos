@@ -6,6 +6,7 @@ import { api } from '../api';
 import { AttachmentList } from '../components/AttachmentList';
 import { GroupView } from '../components/GroupView';
 import { VideoPlayer } from '../components/VideoPlayer';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 export function LessonPage() {
   const id = Number(useParams().id);
@@ -19,6 +20,7 @@ export function LessonPage() {
   });
   const last = useRef({ lessonId: 0, pos: 0, dur: 0 });
   const [saveFailed, setSaveFailed] = useState(false);
+  usePageTitle(lessonQ.data?.title ?? 'Aula', lessonQ.data?.courseName);
 
   if (lessonQ.isPending) return <p>Carregando…</p>;
   if (lessonQ.isError) return <p role="alert">Não foi possível carregar a aula.</p>;

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
 import { GroupView } from '../components/GroupView';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 export function ReviewPage() {
   const id = Number(useParams().id);
@@ -15,6 +16,7 @@ export function ReviewPage() {
       navigate(`/curso/${id}`);
     },
   });
+  usePageTitle(q.data ? `Revisar: ${q.data.name}` : 'Revisão de curso');
   if (q.isPending) return <p>Carregando…</p>;
   if (q.isError) return <p role="alert">Não foi possível carregar o curso.</p>;
   const c = q.data;

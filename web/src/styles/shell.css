@@ -1,0 +1,57 @@
+/* Casca da aplicação: barra superior, trilha, link de pular, áreas seguras. Só tokens. */
+html { scroll-padding-top: var(--topbar-h); scroll-padding-bottom: var(--actionbar-h); }
+
+.skip-link {
+  position: absolute; left: var(--sp-2); top: var(--sp-2); z-index: 100;
+  padding: var(--sp-2) var(--sp-4); border-radius: var(--radius-md);
+  background: var(--accent); color: var(--on-accent); font-weight: 600; text-decoration: none;
+  transform: translateY(-200%);
+}
+.skip-link:focus { transform: none; }
+
+.app-header {
+  position: sticky; top: 0; z-index: 20;
+  background: var(--surface); border-bottom: 1px solid var(--border);
+  padding-top: env(safe-area-inset-top);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+.app-header-inner {
+  display: flex; align-items: center; gap: var(--sp-3);
+  min-height: var(--topbar-h); padding: 0 var(--page-x);
+}
+.app-brand { color: var(--text); font-family: var(--font-serif); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.app-back {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: var(--tap); height: var(--tap); margin-left: calc(var(--sp-2) * -1);
+  border-radius: var(--radius-md); color: var(--text); text-decoration: none;
+}
+@media (hover: hover) { .app-back:hover { background: var(--surface-2); } }
+
+.app-trail { flex: 1; min-width: 0; }
+.app-trail ol { display: flex; align-items: center; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.app-trail li { display: flex; align-items: center; min-width: 0; color: var(--text-2); font-size: var(--fs-sm); }
+.app-trail li:last-child { color: var(--text); font-weight: 600; min-width: 0; }
+.app-trail li > a, .app-trail li > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-trail a { color: var(--text-2); }
+.app-trail-sep { flex: none; margin: 0 var(--sp-1); color: var(--text-3); }
+
+/* Celular: voltar hierárquico + título da página atual (1 linha); na Biblioteca, a marca. */
+@media (max-width: 767px) {
+  .app-brand-compact { display: none; }
+  .app-trail li:not(:last-child), .app-trail-sep { display: none; }
+  .app-trail:has(li:only-child) { display: none; }
+  .app-header-inner { gap: var(--sp-2); }
+}
+/* Desktop: sem seta de voltar; a trilha basta. */
+@media (min-width: 768px) {
+  .app-back { display: none; }
+  .app-trail { margin-left: var(--sp-3); }
+}
+
+main:focus { outline: none; }
+main h1:focus { outline: none; }
+
+.not-found { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-6) 0; color: var(--text-2); }
+.not-found h1 { color: var(--text); margin: 0; }
+.not-found p { margin: 0; }

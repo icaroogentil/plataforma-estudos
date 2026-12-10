@@ -3,8 +3,10 @@ import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { ProgressBar } from '../components/ProgressBar';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 export function LibraryPage() {
+  usePageTitle('Cursos');
   const qc = useQueryClient();
   const library = useQuery({ queryKey: ['library'], queryFn: api.library });
   const scan = useQuery({
