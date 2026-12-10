@@ -3,6 +3,9 @@ import '@testing-library/jest-dom/vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CourseTreeDto, LibraryCourseDto, TreeLessonDto } from '../../../shared/dto';
+import { render } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { mockFetch, renderRoute } from '../test-utils';
 import { CoursePage } from './CoursePage';
 
@@ -84,7 +87,9 @@ describe('CoursePage: cabeçalho', () => {
     // 600 + 3600 + 1800 = 6000 s
     expect(screen.getByText('Faltam 1 h 40 min')).toBeInTheDocument();
     expect(screen.getByRole('progressbar', { name: /Progresso de Curso Exemplo/ })).toHaveAttribute('aria-valuenow', '25');
-    expect(screen.getByRole('img', { name: /Progresso por módulo/ })).toBeInTheDocument();
+    // O mapa é decorativo: o anúncio é só o da barra de progresso.
+    expect(screen.queryByRole('img', { name: /Progresso por módulo/ })).toBeNull();
+    expect(document.querySelector('.seg-progress')?.closest('[aria-hidden="true"]')).not.toBeNull();
   });
 
   it('omite o tempo restante quando alguma duração é desconhecida', async () => {
@@ -421,5 +426,39 @@ describe('CoursePage: buscar e filtrar', () => {
     await screen.findByRole('searchbox', { name: 'Buscar neste curso' });
     await buscar('ritmo');
     expect(screen.getByRole('link', { name: /Pronúncia/ })).toHaveTextContent(/^2/);
+  });
+});
+
+describe('CoursePage: troca de curso', () => {
+  it('o estado (busca, filtros, módulos abertos) não vaza de um curso para o outro', async () => {
+    const outro = { ...curso(), id: 6, name: 'Outro Curso' };
+    mockFetch({ '/api/courses/5': curso(), '/api/courses/6': outro, '/api/library': biblioteca(3) });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/curso/5']}>
+          <Link to="/curso/6">ir para o outro</Link>
+          <Routes>
+            <Route path="/curso/:id" element={<CoursePage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await screen.findByRole('heading', { level: 1, name: 'Curso Exemplo' });
+    fireEvent.change(await screen.findByRole('searchbox', { name: 'Buscar neste curso' }), { target: { value: 'Aula' } });
+    fireEvent.click(screen.getByRole('switch'));
+    expect(screen.getByRole('searchbox')).toHaveValue('Aula');
+
+    fireEvent.click(screen.getByRole('link', { name: 'ir para o outro' }));
+    await screen.findByRole('heading', { level: 1, name: 'Outro Curso' });
+    expect(await screen.findByRole('searchbox', { name: 'Buscar neste curso' })).toHaveValue('');
+    expect(screen.getByRole('switch')).not.toBeChecked();
+
+    // alternar um módulo no curso 6 grava só em abertos.6
+    const antes5 = localStorage.getItem('estudos.abertos.5');
+    const botao = screen.getAllByRole('button', { expanded: true })[0] ?? screen.getAllByRole('button', { expanded: false })[0]!;
+    fireEvent.click(botao);
+    expect(localStorage.getItem('estudos.abertos.6')).not.toBeNull();
+    expect(localStorage.getItem('estudos.abertos.5')).toBe(antes5);
   });
 });

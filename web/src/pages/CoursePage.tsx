@@ -190,7 +190,9 @@ function CourseView({ course }: { course: CourseTreeDto }) {
                 <div className="visually-hidden">
                   <ProgressBar percent={course.percent} label={`Progresso de ${course.name}`} valueText={valueText} />
                 </div>
-                <SegmentedProgress segments={segments} currentId={found?.module?.id ?? found?.group.id} />
+                <div aria-hidden="true">
+                  <SegmentedProgress segments={segments} currentId={found?.module?.id ?? found?.group.id} />
+                </div>
               </>
             )}
             {waitingLibrary ? (
@@ -306,5 +308,5 @@ export function CoursePage() {
       />
     );
   }
-  return <CourseView course={q.data} />;
+  return <CourseView key={id} course={q.data} />;
 }
