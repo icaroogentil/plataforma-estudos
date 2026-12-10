@@ -1,7 +1,7 @@
 import { reconcile, type KnownItem } from '../identity/reconcile';
 import { flattenCourse } from '../scanner/flatten';
 import type { ScannedCourse } from '../scanner/types';
-import type { Db } from './db';
+import { withTransaction, type Db } from './db';
 
 export interface ApplyInput {
   dirName: string;
@@ -18,7 +18,7 @@ export interface ApplyResult {
 }
 
 export function applyScan(db: Db, input: ApplyInput): ApplyResult {
-  const run = db.transaction((): ApplyResult => {
+  return withTransaction(db, (): ApplyResult => {
     const { dirName, course, fingerprints, now } = input;
     const flat = flattenCourse(course);
     const fp = (p: string): string => fingerprints.get(p) ?? '';
@@ -60,7 +60,7 @@ export function applyScan(db: Db, input: ApplyInput): ApplyResult {
     // 3. aulas
     const knownLessons = db
       .prepare('SELECT id, path, fingerprint FROM lesson WHERE course_id = ?')
-      .all(courseId) as KnownItem[];
+      .all(courseId) as unknown as KnownItem[];
     const recL = reconcile(
       knownLessons,
       flat.lessons.map((l) => ({ path: l.path, fingerprint: fp(l.path) })),
@@ -97,7 +97,7 @@ export function applyScan(db: Db, input: ApplyInput): ApplyResult {
     // 4. anexos
     const knownAtt = db
       .prepare('SELECT id, path, fingerprint FROM attachment WHERE course_id = ?')
-      .all(courseId) as KnownItem[];
+      .all(courseId) as unknown as KnownItem[];
     const recA = reconcile(
       knownAtt,
       flat.attachments.map((a) => ({ path: a.path, fingerprint: fp(a.path) })),
@@ -126,5 +126,4 @@ export function applyScan(db: Db, input: ApplyInput): ApplyResult {
 
     return { courseId, isNew, lessonsToProbe };
   });
-  return run();
 }

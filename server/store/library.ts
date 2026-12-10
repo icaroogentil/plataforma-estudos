@@ -129,7 +129,7 @@ export function getCourseTree(db: Db, courseId: number): CourseTreeDto | null {
       `SELECT id, group_id AS groupId, name, kind, size FROM attachment
        WHERE course_id = ? AND lesson_id IS NULL AND missing = 0 ORDER BY sort_key`,
     )
-    .all(courseId) as AttachmentRow[];
+    .all(courseId) as unknown as AttachmentRow[];
 
   const nodes = new Map<number, TreeGroupDto>();
   for (const g of groups) {
@@ -203,12 +203,12 @@ export function getLessonDetail(db: Db, id: number): LessonDetailDto | null {
   const toDto = (a: AttachmentRow): TreeAttachmentDto => ({ id: a.id, name: a.name, kind: a.kind, size: a.size });
   const attachments = db
     .prepare('SELECT id, group_id AS groupId, name, kind, size FROM attachment WHERE lesson_id = ? AND missing = 0 ORDER BY sort_key')
-    .all(id) as AttachmentRow[];
+    .all(id) as unknown as AttachmentRow[];
   const groupAttachments = db
     .prepare(
       'SELECT id, group_id AS groupId, name, kind, size FROM attachment WHERE group_id = ? AND lesson_id IS NULL AND missing = 0 ORDER BY sort_key',
     )
-    .all(row.groupId) as AttachmentRow[];
+    .all(row.groupId) as unknown as AttachmentRow[];
 
   const order = orderedLessonIds(db, row.courseId);
   const idx = order.indexOf(id);

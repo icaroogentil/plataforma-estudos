@@ -45,7 +45,7 @@ export function markCoursesMissing(db: Db, presentDirNames: string[]): void {
 }
 
 export function confirmCourse(db: Db, courseId: number): boolean {
-  return db.prepare("UPDATE course SET status = 'confirmado' WHERE id = ?").run(courseId).changes > 0;
+  return Number(db.prepare("UPDATE course SET status = 'confirmado' WHERE id = ?").run(courseId).changes) > 0;
 }
 
 export function setLessonProbe(

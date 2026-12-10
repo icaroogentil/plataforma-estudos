@@ -1,6 +1,6 @@
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 
-export type Db = Database.Database;
+export type Db = DatabaseSync;
 
 export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS course (
@@ -66,9 +66,35 @@ CREATE TABLE IF NOT EXISTS progress (
 `;
 
 export function openDb(file: string): Db {
-  const db = new Database(file);
-  db.pragma('journal_mode = WAL');
-  db.pragma('foreign_keys = ON');
+  const db = new DatabaseSync(file);
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   db.exec(SCHEMA);
   return db;
+}
+
+/** Executa `fn` dentro de uma transação (BEGIN IMMEDIATE); desfaz tudo se `fn` lançar. */
+export function withTransaction<T>(db: Db, fn: () => T): T {
+  db.exec('BEGIN IMMEDIATE');
+  let result: T;
+  try {
+    result = fn();
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // não mascara o erro original
+    }
+    throw err;
+  }
+  try {
+    db.exec('COMMIT');
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // idem
+    }
+    throw err;
+  }
+  return result;
 }
