@@ -1,11 +1,16 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { formatDuration } from '../format';
 import { lerMudo, lerVelocidade, lerVolume, salvarMudo, salvarVelocidade, salvarVolume } from '../prefs';
+import '../styles/feedback.css';
 import { createProgressReporter } from '../progressReporter';
+import { Banner } from './Banner';
+import { Button } from './Button';
 import { Icon } from './Icon';
 import { PlayerToolbar } from './PlayerToolbar';
 
 const PILULA_MS = 6000;
+/** Sem começar a tocar depois deste tempo, avisa que pode demorar. */
+const DEMORA_MS = 8000;
 
 interface Props {
   /** Identifica a aula carregada; ao mudar, o mesmo <video> troca de fonte (mantém a tela cheia). */
@@ -36,6 +41,13 @@ export function VideoPlayer({ lessonId, src, startAt, autoPlay = false, onProgre
   const [rate, setRate] = useState(lerVelocidade);
   const [pilula, setPilula] = useState(startAt > 0);
   const [terminou, setTerminou] = useState(false);
+  const [erro, setErro] = useState(false);
+  const [demora, setDemora] = useState(false);
+  // Aguardando o vídeo começar a tocar (play pedido ou waiting): arma o aviso de demora.
+  const timerDemora = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const tocarPedido = useRef(false);
+  // Posição e intenção de tocar a restaurar depois de "Tentar de novo" (o load() zera o ponto).
+  const retomarApos = useRef<{ pos: number } | null>(null);
   const resumeAt = Math.max(0, startAt - 3);
   // Aula cujos metadados já carregaram (dona dos eventos atuais) e se a fonte atual já está pronta para reportar progresso.
   const loaded = useRef<number | null>(lessonId);
@@ -55,6 +67,22 @@ export function VideoPlayer({ lessonId, src, startAt, autoPlay = false, onProgre
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
+
+  const armarDemora = () => {
+    if (timerDemora.current !== undefined) return;
+    timerDemora.current = setTimeout(() => {
+      timerDemora.current = undefined;
+      setDemora(true);
+    }, DEMORA_MS);
+  };
+  const desarmarDemora = () => {
+    if (timerDemora.current !== undefined) clearTimeout(timerDemora.current);
+    timerDemora.current = undefined;
+    setDemora(false);
+  };
+  useEffect(() => () => {
+    if (timerDemora.current !== undefined) clearTimeout(timerDemora.current);
+  }, []);
 
   // Preferências de reprodução: reaplica ao montar, ao trocar de aula e em loadedmetadata (o navegador pode zerar ao trocar o src).
   const aplicarPreferencias = (v: HTMLVideoElement) => {
@@ -81,6 +109,10 @@ export function VideoPlayer({ lessonId, src, startAt, autoPlay = false, onProgre
     }
     ready.current = false;
     setTerminou(false);
+    setErro(false);
+    tocarPedido.current = false;
+    retomarApos.current = null;
+    desarmarDemora();
     setPilula(startAt > 0);
     if (ref.current) aplicarPreferencias(ref.current);
     // startAt acompanha o lessonId (mesma renderização)
@@ -151,6 +183,19 @@ export function VideoPlayer({ lessonId, src, startAt, autoPlay = false, onProgre
     tentarTocar(v);
   };
 
+  const tentarDeNovo = () => {
+    const v = ref.current;
+    if (!v) return;
+    retomarApos.current = { pos: Number.isFinite(v.currentTime) ? v.currentTime : 0 };
+    setErro(false);
+    desarmarDemora();
+    try {
+      v.load();
+    } catch {
+      // load() indisponível
+    }
+  };
+
   const tentarTocar = (v: HTMLVideoElement) => {
     try {
       // O navegador pode recusar (autoplay sem gesto): cai no botão de play nativo, sem erro.
@@ -175,6 +220,13 @@ export function VideoPlayer({ lessonId, src, startAt, autoPlay = false, onProgre
             loaded.current = lessonId;
             ready.current = true;
             snap.current = { lessonId, pos: 0, dur: 0, sent: null };
+            const retomar = retomarApos.current;
+            retomarApos.current = null;
+            if (retomar) {
+              v.currentTime = retomar.pos;
+              tentarTocar(v);
+              return;
+            }
             if (startAt > 0) v.currentTime = resumeAt;
             if (autoPlay) tentarTocar(v);
           }}
@@ -191,19 +243,48 @@ export function VideoPlayer({ lessonId, src, startAt, autoPlay = false, onProgre
           onPlay={() => {
             setPilula(false);
             setTerminou(false);
+            tocarPedido.current = true;
+            armarDemora();
+          }}
+          onPlaying={desarmarDemora}
+          onWaiting={armarDemora}
+          onStalled={() => {
+            if (tocarPedido.current) armarDemora();
+          }}
+          onLoadedData={() => {
+            setErro(false);
+            desarmarDemora();
+          }}
+          onError={(e) => {
+            // MEDIA_ERR_ABORTED (1) é o usuário/navegador cancelando, não uma falha.
+            if (e.currentTarget.error?.code === 1) return;
+            tocarPedido.current = false;
+            desarmarDemora();
+            setErro(true);
           }}
           onSeeking={() => setTerminou(false)}
           onTimeUpdate={(e) => {
             const v = e.currentTarget;
             if (registrar(v)) reporter.tick(v.currentTime, v.duration);
           }}
-          onPause={(e) => flushFromEvent(e.currentTarget)}
+          onPause={(e) => {
+            tocarPedido.current = false;
+            desarmarDemora();
+            flushFromEvent(e.currentTarget);
+          }}
           onEnded={(e) => {
+            tocarPedido.current = false;
+            desarmarDemora();
             flushFromEvent(e.currentTarget);
             setTerminou(true);
           }}
         />
         {terminou && endCard ? <Fragment key={lessonId}>{endCard({ replay: recomecar })}</Fragment> : null}
+        {demora && !erro ? (
+          <div className="player-hint" role="status">
+            Pode demorar a começar (índice no fim do arquivo)
+          </div>
+        ) : null}
         {pilula ? (
           <div className="resume-pill" role="status">
             <span>Retomando de {formatDuration(resumeAt)}</span>
@@ -221,6 +302,23 @@ export function VideoPlayer({ lessonId, src, startAt, autoPlay = false, onProgre
           </div>
         ) : null}
       </div>
+      {erro ? (
+        <Banner
+          tone="danger"
+          action={
+            <span className="player-error-actions">
+              <Button size="sm" variant="secondary" icon="refresh" onClick={tentarDeNovo}>
+                Tentar de novo
+              </Button>
+              <a className="player-error-link" href={src} download>
+                Baixar a aula
+              </a>
+            </span>
+          }
+        >
+          Não foi possível reproduzir esta aula.
+        </Banner>
+      ) : null}
       <PlayerToolbar videoRef={ref} rate={rate} onRateChange={mudarVelocidade} onSeek={saltar} />
     </div>
   );

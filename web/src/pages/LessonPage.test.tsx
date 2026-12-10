@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../components/Toast';
@@ -571,5 +571,191 @@ describe('LessonPage: fim da aula e troca para a próxima', () => {
     expect(theVideo().currentTime).toBe(0);
     expect(play).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('group', { name: 'Fim da aula' })).toBeNull();
+  });
+});
+
+describe('LessonPage: feedback e resiliência', () => {
+  afterEach(() => {
+    cleanup(); // o desmonte envia o progresso: precisa acontecer antes de restaurar o fetch e limpar o storage
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  /** PUT controlável: `put` decide a resposta (ou lança para simular queda de rede). */
+  function stubPut(put: (body: Record<string, unknown>) => unknown) {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({ url, init });
+        const ok = (body: unknown) => ({ ok: true, status: 200, statusText: 'OK', json: async () => body });
+        if (url === '/api/lessons/2') return ok({ ...lesson, title: 'Aula 2' });
+        if (url === '/api/courses/5') return ok(fullCourse);
+        if (url === '/api/progress/2') return ok(put(JSON.parse(String(init!.body))));
+        return { ok: false, status: 404, statusText: 'Not Found', json: async () => ({}) };
+      }),
+    );
+    return { puts: () => calls.filter((c) => c.url === '/api/progress/2').map((c) => JSON.parse(String(c.init!.body))) };
+  }
+  const setVideo = (v: HTMLVideoElement, currentTime: number, duration: number) => {
+    Object.defineProperty(v, 'currentTime', { writable: true, configurable: true, value: currentTime });
+    Object.defineProperty(v, 'duration', { writable: true, configurable: true, value: duration });
+  };
+  const pauseAt = async (pos: number) => {
+    await screen.findByRole('heading', { name: 'Aula 2' });
+    const video = document.querySelector('video') as HTMLVideoElement;
+    setVideo(video, pos, 600);
+    fireEvent.loadedMetadata(video);
+    setVideo(video, pos, 600);
+    fireEvent.pause(video);
+  };
+
+  it('conclusão automática mostra o toast e "Desfazer" envia completed=false e reverte', async () => {
+    stubMatchMedia(true);
+    let n = 0;
+    const { puts } = stubPut((b) => {
+      n += 1;
+      return n === 1 ? { positionSec: 590, durationSec: 600, completed: true } : { ...b, completed: false };
+    });
+    renderRoute(<LessonPage />, '/aula/:id', '/aula/2');
+    await pauseAt(590);
+    expect(await screen.findByText('Aula concluída automaticamente')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Desmarcar como concluída' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Desfazer' }));
+    await waitFor(() => expect(puts().some((b) => b.completed === false)).toBe(true));
+    expect(await screen.findByRole('button', { name: 'Marcar como concluída' })).toBeInTheDocument();
+    const lateral = screen.getByRole('complementary', { name: 'Conteúdo do curso' });
+    expect(within(lateral).queryByRole('link', { name: /Concluída: Aula 2/ })).toBeNull();
+    expect(screen.queryByText('Aula concluída automaticamente')).toBeNull();
+  });
+
+  it('Desfazer que falha restaura a conclusão e avisa', async () => {
+    stubMatchMedia(true);
+    let n = 0;
+    stubPut((b) => {
+      n += 1;
+      if (n === 1) return { positionSec: 590, durationSec: 600, completed: true };
+      throw new Error(`rede ${String(b.completed)}`);
+    });
+    renderRoute(<LessonPage />, '/aula/:id', '/aula/2');
+    await pauseAt(590);
+    fireEvent.click(await screen.findByRole('button', { name: 'Desfazer' }));
+    expect(await screen.findByText(/não foi alterada/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Desmarcar como concluída' })).toBeInTheDocument();
+  });
+
+  it('concluir manualmente não dispara o toast de conclusão automática', async () => {
+    stubMatchMedia(true);
+    stubPut(() => ({ positionSec: 120, durationSec: 600, completed: true }));
+    renderRoute(<LessonPage />, '/aula/:id', '/aula/2');
+    fireEvent.click(await screen.findByRole('button', { name: 'Marcar como concluída' }));
+    await screen.findByRole('button', { name: 'Desmarcar como concluída' });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText('Aula concluída automaticamente')).toBeNull();
+  });
+
+  it('falha de rede grava o pendente, mostra o banner e reenvia ao voltar a conexão', async () => {
+    stubMatchMedia(true);
+    let down = true;
+    const { puts } = stubPut(() => {
+      if (down) throw new Error('rede');
+      return { positionSec: 300, durationSec: 600, completed: false };
+    });
+    renderRoute(<LessonPage />, '/aula/:id', '/aula/2');
+    await pauseAt(300);
+    expect(await screen.findByText(/Não foi possível salvar o progresso\. Nova tentativa/)).toBeInTheDocument();
+    const salvo = JSON.parse(localStorage.getItem('estudos.pendente.2')!);
+    expect(salvo).toMatchObject({ positionSec: 300, durationSec: 600 });
+    expect(typeof salvo.atualizadoEm).toBe('number');
+
+    down = false;
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    await waitFor(() => expect(localStorage.getItem('estudos.pendente.2')).toBeNull());
+    expect(puts().at(-1)).toEqual({ positionSec: 300, durationSec: 600 });
+    await waitFor(() => expect(screen.queryByText(/Nova tentativa/)).toBeNull());
+    expect(await screen.findByText('Progresso salvo')).toBeInTheDocument();
+  });
+
+  it('tenta de novo sozinha com backoff', async () => {
+    stubMatchMedia(true);
+    let down = true;
+    const { puts } = stubPut(() => {
+      if (down) throw new Error('rede');
+      return { positionSec: 300, durationSec: 600, completed: false };
+    });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderRoute(<LessonPage />, '/aula/:id', '/aula/2');
+    await pauseAt(300);
+    await screen.findByText(/Nova tentativa/);
+    const antes = puts().length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5100);
+    });
+    expect(puts().length).toBe(antes + 1); // ainda fora do ar
+    expect(localStorage.getItem('estudos.pendente.2')).not.toBeNull();
+    down = false;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_100);
+    });
+    expect(localStorage.getItem('estudos.pendente.2')).toBeNull();
+  });
+
+  it('ao abrir a aula, envia os pendentes de qualquer aula e apaga as chaves', async () => {
+    stubMatchMedia(true);
+    localStorage.setItem('estudos.pendente.2', JSON.stringify({ positionSec: 77, durationSec: 600, atualizadoEm: 1 }));
+    localStorage.setItem('estudos.pendente.9', JSON.stringify({ positionSec: 5, durationSec: 100, atualizadoEm: 1 }));
+    const calls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push(`${init?.method ?? 'GET'} ${url} ${String(init?.body ?? '')}`);
+        const ok = (body: unknown) => ({ ok: true, status: 200, statusText: 'OK', json: async () => body });
+        if (url === '/api/lessons/2') return ok({ ...lesson, title: 'Aula 2' });
+        if (url === '/api/courses/5') return ok(fullCourse);
+        if (url.startsWith('/api/progress/')) return ok({ positionSec: 1, durationSec: 1, completed: false });
+        return { ok: false, status: 404, statusText: 'Not Found', json: async () => ({}) };
+      }),
+    );
+    renderRoute(<LessonPage />, '/aula/:id', '/aula/2');
+    await waitFor(() => expect(localStorage.length).toBe(0));
+    expect(calls).toContain('PUT /api/progress/2 {"positionSec":77,"durationSec":600}');
+    expect(calls).toContain('PUT /api/progress/9 {"positionSec":5,"durationSec":100}');
+  });
+
+  it('localStorage que lança erro não quebra a falha de salvamento', async () => {
+    stubMatchMedia(true);
+    stubPut(() => {
+      throw new Error('rede');
+    });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('cota');
+    });
+    renderRoute(<LessonPage />, '/aula/:id', '/aula/2');
+    await pauseAt(300);
+    expect(await screen.findByText(/Nova tentativa/)).toBeInTheDocument();
+  });
+
+  it('offline mostra a faixa "Sem conexão" (status) e some ao voltar', async () => {
+    stubMatchMedia(true);
+    stubPut(() => ({ positionSec: 120, durationSec: 600, completed: false }));
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    renderRoute(<LessonPage />, '/aula/:id', '/aula/2');
+    await screen.findByRole('heading', { name: 'Aula 2' });
+    expect(screen.queryByText(/Sem conexão/)).toBeNull();
+    online.mockReturnValue(false);
+    act(() => {
+      window.dispatchEvent(new Event('offline'));
+    });
+    const faixa = screen.getByText('Sem conexão. O progresso será salvo quando voltar.');
+    expect(faixa.closest('[role="status"]')).not.toBeNull();
+    online.mockReturnValue(true);
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    await waitFor(() => expect(screen.queryByText(/Sem conexão/)).toBeNull());
   });
 });

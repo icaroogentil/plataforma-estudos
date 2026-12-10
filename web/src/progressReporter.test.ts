@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createProgressReporter } from './progressReporter';
+import { backoffMs, createProgressReporter } from './progressReporter';
 
 describe('createProgressReporter', () => {
   it('envia no máximo uma vez por intervalo', () => {
@@ -33,5 +33,11 @@ describe('createProgressReporter', () => {
     t = 13_000;
     r.tick(9, 100);
     expect(send).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('backoffMs', () => {
+  it('dobra a cada tentativa, de 5 s até o teto de 60 s', () => {
+    expect([0, 1, 2, 3, 4, 5, 9].map(backoffMs)).toEqual([5000, 10000, 20000, 40000, 60000, 60000, 60000]);
   });
 });

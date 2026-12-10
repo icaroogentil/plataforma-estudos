@@ -1,0 +1,13 @@
+/* Feedback e resiliência: aviso de demora no player e ações do erro de reprodução. Só tokens. */
+.player-hint {
+  position: absolute; left: var(--sp-3); top: var(--sp-3);
+  max-width: calc(100% - var(--sp-5)); padding: var(--sp-1) var(--sp-3);
+  background: var(--overlay); color: var(--on-overlay);
+  border-radius: var(--radius-pill); font-size: var(--fs-sm);
+  animation: player-hint-in 200ms ease-out;
+}
+@keyframes player-hint-in { from { opacity: 0; } to { opacity: 1; } }
+.player-error-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
+.player-error-link { color: inherit; font-weight: 600; text-decoration: underline; min-height: var(--tap); display: inline-flex; align-items: center; }
+.player-error-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .player-hint { animation: none; } }

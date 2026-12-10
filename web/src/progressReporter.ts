@@ -24,3 +24,8 @@ export function createProgressReporter(
     },
   };
 }
+
+/** Espera antes da nova tentativa de envio: 5 s, 10 s, 20 s… até no máximo 60 s. */
+export function backoffMs(tentativa: number): number {
+  return Math.min(60_000, 5_000 * 2 ** Math.max(0, tentativa));
+}

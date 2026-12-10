@@ -398,3 +398,119 @@ describe('VideoPlayer: troca de aula mantendo o <video>', () => {
     expect(onProgress).toHaveBeenLastCalledWith(200, 600, 2);
   });
 });
+
+describe('VideoPlayer: erro de reprodução', () => {
+  it('mostra mensagem acessível com "Tentar de novo" e link para baixar', () => {
+    const { video } = setup(0);
+    fireEvent.error(video);
+    const alerta = screen.getByRole('alert');
+    expect(alerta).toHaveTextContent(/Não foi possível reproduzir/);
+    const link = screen.getByRole('link', { name: /Baixar a aula/ });
+    expect(link).toHaveAttribute('href', '/media/1');
+    expect(link).toHaveAttribute('download');
+  });
+
+  it('"Tentar de novo" recarrega a fonte, some o erro e volta ao ponto onde estava', () => {
+    const { video } = setup(0);
+    const load = vi.fn();
+    video.load = load;
+    video.play = vi.fn().mockResolvedValue(undefined);
+    video.currentTime = 120;
+    fireEvent.error(video);
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    video.currentTime = 0; // o navegador zera ao recarregar
+    fireEvent.loadedMetadata(video);
+    expect(video.currentTime).toBe(120);
+    expect(video.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('o erro some quando o vídeo volta a carregar dados e na troca de aula', () => {
+    const onProgress = vi.fn();
+    const { rerender } = render(<VideoPlayer lessonId={1} src="/media/1" startAt={0} onProgress={onProgress} />);
+    const video = document.querySelector('video') as HTMLVideoElement;
+    fireEvent.error(video);
+    fireEvent.loadedData(video);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.error(video);
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    rerender(<VideoPlayer lessonId={2} src="/media/2" startAt={0} onProgress={onProgress} />);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('ignora o aborto pelo usuário (MEDIA_ERR_ABORTED)', () => {
+    const { video } = setup(0);
+    Object.defineProperty(video, 'error', { configurable: true, value: { code: 1 } });
+    fireEvent.error(video);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
+describe('VideoPlayer: demora para começar', () => {
+  const aviso = /Pode demorar a começar/;
+
+  it('após waiting por mais de 8 s mostra o aviso, que some ao tocar', () => {
+    vi.useFakeTimers();
+    const { video } = setup(0);
+    fireEvent.waiting(video);
+    act(() => {
+      vi.advanceTimersByTime(7900);
+    });
+    expect(screen.queryByText(aviso)).not.toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(screen.getByText(aviso)).toBeInTheDocument();
+    expect(screen.getByText(aviso).closest('[role="status"]')).not.toBeNull();
+    fireEvent.playing(video);
+    expect(screen.queryByText(aviso)).not.toBeInTheDocument();
+  });
+
+  it('pedir play e não começar em 8 s mostra o aviso; começar antes cancela', () => {
+    vi.useFakeTimers();
+    const { video } = setup(0);
+    fireEvent.play(video);
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    fireEvent.playing(video);
+    act(() => {
+      vi.advanceTimersByTime(20_000);
+    });
+    expect(screen.queryByText(aviso)).not.toBeInTheDocument();
+    fireEvent.play(video);
+    act(() => {
+      vi.advanceTimersByTime(8100);
+    });
+    expect(screen.getByText(aviso)).toBeInTheDocument();
+  });
+
+  it('stalled só conta depois de pedir play; pausar cancela', () => {
+    vi.useFakeTimers();
+    const { video } = setup(0);
+    fireEvent.stalled(video);
+    act(() => {
+      vi.advanceTimersByTime(9000);
+    });
+    expect(screen.queryByText(aviso)).not.toBeInTheDocument();
+    fireEvent.play(video);
+    fireEvent.pause(video);
+    fireEvent.stalled(video);
+    act(() => {
+      vi.advanceTimersByTime(9000);
+    });
+    expect(screen.queryByText(aviso)).not.toBeInTheDocument();
+  });
+
+  it('um erro substitui o aviso', () => {
+    vi.useFakeTimers();
+    const { video } = setup(0);
+    fireEvent.waiting(video);
+    act(() => {
+      vi.advanceTimersByTime(8100);
+    });
+    fireEvent.error(video);
+    expect(screen.queryByText(aviso)).not.toBeInTheDocument();
+  });
+});
