@@ -8,7 +8,7 @@ import { PREFIXO } from './prefs';
 export interface Pendente {
   positionSec: number;
   durationSec: number;
-  /** Quando a posição foi observada no aparelho (ms desde a época); vai ao servidor como `clientUpdatedAt`. */
+  /** Quando a posição foi observada no aparelho (ms desde a época); vira `observedAgoMs` (idade) só na hora do envio. */
   atualizadoEm: number;
 }
 
@@ -76,13 +76,17 @@ export function listarPendentes(storage: Storage | null = padrao()): (Pendente &
 }
 
 /**
- * Envia o pendente mais recente de cada aula conhecida (com o carimbo da observação, para o
+ * Envia o pendente mais recente de cada aula conhecida (com a idade da observação, para o
  * servidor ignorá-lo se já tiver algo mais novo) e apaga a chave no sucesso ou na recusa
  * definitiva do servidor (4xx, exceto 408/429), a menos que um pendente mais novo tenha sido
  * gravado durante o envio. Erro de rede e 5xx mantêm a chave para nova tentativa.
  */
 export async function enviarPendentes(
-  send: (lessonId: number, body: { positionSec: number; durationSec: number; clientUpdatedAt: number }) => Promise<unknown>,
+  send: (
+    lessonId: number,
+    body: { positionSec: number; durationSec: number; observedAgoMs: number },
+    observedAt: number,
+  ) => Promise<unknown>,
   storage: Storage | null = padrao(),
 ): Promise<{ enviados: number; falhas: number; descartados: number }> {
   let enviados = 0;
@@ -93,7 +97,9 @@ export async function enviarPendentes(
   };
   for (const p of listarPendentes(storage)) {
     try {
-      await send(p.lessonId, { positionSec: p.positionSec, durationSec: p.durationSec, clientUpdatedAt: p.atualizadoEm });
+      // Idade calculada AGORA, no relógio do aparelho: nenhuma hora absoluta vai pela rede.
+      const observedAgoMs = Math.max(0, Date.now() - p.atualizadoEm);
+      await send(p.lessonId, { positionSec: p.positionSec, durationSec: p.durationSec, observedAgoMs }, p.atualizadoEm);
       enviados += 1;
       apagarSeIgual(p);
     } catch (e) {

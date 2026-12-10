@@ -24,6 +24,9 @@ import '../styles/shortcuts.css';
 import { apagarPendente, enviarPendentes, lerPendente, listarPendentes, salvarPendente } from '../pendingProgress';
 import { backoffMs } from '../progressReporter';
 
+/** Idade (ms) de uma observação no relógio do aparelho, calculada na hora do envio. */
+const idade = (observedAt: number) => Math.max(0, Date.now() - observedAt);
+
 function formatRemaining(seconds: number, unknown: boolean): string {
   const min = Math.max(1, Math.round(seconds / 60));
   const h = Math.floor(min / 60);
@@ -113,9 +116,9 @@ export function LessonPage() {
     try {
       const manualAtStart = manualSeq.current;
       const falhaAtStart = falhaSeq.current;
-      const { enviados, falhas } = await enviarPendentes(async (lessonId, body) => {
+      const { enviados, falhas } = await enviarPendentes(async (lessonId, body, observedAt) => {
         const p = await api.saveProgress(lessonId, body);
-        aplicarProgresso(lessonId, p, body.clientUpdatedAt, manualSeq.current === manualAtStart);
+        aplicarProgresso(lessonId, p, observedAt, manualSeq.current === manualAtStart);
         // Um GET da aula que saiu antes deste envio traz o ponto velho: cancela o que estiver em voo (sem dados ainda,
         // o invalidate sozinho reaproveitaria essa busca) e busca de novo.
         await qc.cancelQueries({ queryKey: ['lesson', lessonId] });
@@ -278,9 +281,17 @@ export function LessonPage() {
     applyCompleted(qc, target.id, target.courseId, want);
     const observedAt = Date.now();
     try {
-      const p = await api.saveProgress(target.id, { positionSec: pos, durationSec: dur, completed: want, clientUpdatedAt: observedAt });
+      const p = await api.saveProgress(target.id, { positionSec: pos, durationSec: dur, completed: want, observedAgoMs: idade(observedAt) });
       applyCompleted(qc, target.id, target.courseId, p.completed);
       aplicarProgresso(target.id, p, observedAt, true);
+      if (p.completed !== want) {
+        // O servidor ignorou o pedido (tinha algo mais novo): não finge sucesso; mostra o estado dele e avisa.
+        toast.show({ message: 'Não foi possível alterar a conclusão. Tente de novo.', tone: 'error' });
+        void qc.invalidateQueries({ queryKey: ['lesson', target.id] });
+        void qc.invalidateQueries({ queryKey: ['course', target.courseId] });
+        void qc.invalidateQueries({ queryKey: ['library'] });
+        return false;
+      }
       setSaveFailed(false);
       void qc.invalidateQueries({ queryKey: ['course', target.courseId] });
       void qc.invalidateQueries({ queryKey: ['library'] });
@@ -293,12 +304,12 @@ export function LessonPage() {
   };
 
   // O progresso pode ser da aula anterior (enviado ao trocar de aula): usa o id recebido, não o da aula em tela.
-  // `observedAt` vai ao servidor como clientUpdatedAt: se ele já tiver algo mais novo, ignora e devolve o guardado.
+  // Vai ao servidor a idade de `observedAt` (observedAgoMs): se ele já tiver algo mais novo, ignora e devolve o guardado.
   const save = async (lessonId: number, pos: number, dur: number, observedAt: number = Date.now()) => {
     const manualAtStart = manualSeq.current;
     try {
       const before = qc.getQueryData<LessonDetailDto>(['lesson', lessonId]);
-      const p = await api.saveProgress(lessonId, { positionSec: pos, durationSec: dur, clientUpdatedAt: observedAt });
+      const p = await api.saveProgress(lessonId, { positionSec: pos, durationSec: dur, observedAgoMs: idade(observedAt) });
       const semClique = manualSeq.current === manualAtStart;
       aplicarProgresso(lessonId, p, observedAt, semClique);
       const courseOfLesson = before?.courseId ?? lesson.courseId;

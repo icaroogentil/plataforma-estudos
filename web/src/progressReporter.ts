@@ -5,7 +5,7 @@ export interface ProgressReporter {
   flush(positionSec: number, durationSec: number): void;
 }
 
-/** `send` recebe também o momento da observação (ms), enviado ao servidor como `clientUpdatedAt`. */
+/** `send` recebe também o instante da observação (ms, relógio do aparelho); quem envia converte em idade (`observedAgoMs`). */
 export function createProgressReporter(
   send: (positionSec: number, durationSec: number, observedAt: number) => void,
   intervalMs: number,

@@ -102,14 +102,14 @@ describe('API', () => {
     expect(none.statusCode).toBe(404);
   });
 
-  it('aceita clientUpdatedAt opcional, valida e ignora gravação mais antiga', async () => {
+  it('aceita observedAgoMs opcional, valida e ignora gravação mais antiga', async () => {
     const put = (payload: unknown) => app.inject({ method: 'PUT', url: '/api/progress/1', payload: payload as object });
     for (const bad of [-1, 'x', null, Number.MAX_VALUE * 10]) {
-      expect((await put({ positionSec: 1, durationSec: 100, clientUpdatedAt: bad })).statusCode).toBe(400);
+      expect((await put({ positionSec: 1, durationSec: 100, observedAgoMs: bad })).statusCode).toBe(400);
     }
-    const novo = await put({ positionSec: 60, durationSec: 100, clientUpdatedAt: Date.now() });
+    const novo = await put({ positionSec: 60, durationSec: 100, observedAgoMs: 0 });
     expect(novo.statusCode).toBe(200);
-    const velho = await put({ positionSec: 5, durationSec: 100, clientUpdatedAt: Date.now() - 86_400_000 });
+    const velho = await put({ positionSec: 5, durationSec: 100, observedAgoMs: 86_400_000 });
     expect(velho.statusCode).toBe(200);
     expect(velho.json<ProgressDto>()).toEqual({ positionSec: 60, durationSec: 100, completed: false });
     expect((await json<LessonDetailDto>('/api/lessons/1')).positionSec).toBe(60);

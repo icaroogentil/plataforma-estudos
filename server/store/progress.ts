@@ -2,8 +2,8 @@ import type { ProgressDto, SaveProgressBody } from '../../shared/dto';
 import type { Db } from './db';
 
 const AUTO_COMPLETE_RATIO = 0.9;
-/** Tolerância para relógio adiantado no aparelho: carimbos além de now + 5 min são limitados. */
-const MAX_CLOCK_SKEW_MS = 5 * 60_000;
+/** Idade máxima aceita para uma observação (limita valores absurdos). */
+const MAX_OBSERVED_AGO_MS = 30 * 86_400_000;
 
 interface Row {
   position_sec: number;
@@ -25,11 +25,14 @@ export function saveProgress(db: Db, lessonId: number, input: SaveProgressBody, 
     .prepare('SELECT position_sec, duration_sec, completed, auto_suppressed, updated_at FROM progress WHERE lesson_id = ?')
     .get(lessonId) as Row | undefined;
 
-  // Vale a gravação mais recente (pelo momento da observação no aparelho); empate grava.
-  const updatedAt = input.clientUpdatedAt === undefined ? now : Math.min(input.clientUpdatedAt, now + MAX_CLOCK_SKEW_MS);
-  if (prev && input.clientUpdatedAt !== undefined && prev.updated_at > updatedAt) {
+  // Vale a gravação mais recente. O aparelho manda a IDADE da observação (ms atrás, no relógio dele), nunca a hora
+  // absoluta: relógios de aparelhos diferentes não são comparáveis (um celular 3 h atrasado perderia sempre), e
+  // aqui a idade é convertida para o relógio do servidor, o único usado nas comparações. Empate grava.
+  const observedAt = now - Math.min(input.observedAgoMs ?? 0, MAX_OBSERVED_AGO_MS);
+  if (prev && input.observedAgoMs !== undefined && prev.updated_at > observedAt) {
     return { positionSec: prev.position_sec, durationSec: prev.duration_sec, completed: prev.completed === 1 };
   }
+  const updatedAt = observedAt;
 
   let completed = prev?.completed ?? 0;
   let suppressed = prev?.auto_suppressed ?? 0;

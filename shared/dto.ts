@@ -80,10 +80,11 @@ export interface SaveProgressBody {
   durationSec: number;
   completed?: boolean;
   /**
-   * epoch ms do momento em que a posição foi observada no aparelho. Se o servidor já tiver uma
-   * gravação mais nova, esta é ignorada e a resposta traz o progresso guardado (vale a mais recente).
+   * Há quantos ms (no relógio do próprio aparelho, ≥ 0) a posição foi observada. Nunca a hora absoluta:
+   * relógios de aparelhos diferentes não se comparam. Se o servidor já tiver uma gravação mais nova,
+   * esta é ignorada e a resposta traz o progresso guardado (vale a mais recente).
    */
-  clientUpdatedAt?: number;
+  observedAgoMs?: number;
 }
 
 export interface ScanResultDto {

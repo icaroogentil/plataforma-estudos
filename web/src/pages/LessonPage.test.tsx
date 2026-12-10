@@ -132,7 +132,7 @@ describe('LessonPage', () => {
     await waitFor(() => {
       const put = calls.find((c) => c.url === '/api/progress/2');
       expect(put).toBeDefined();
-      expect(JSON.parse(String(put!.init!.body))).toEqual({ positionSec: 120, durationSec: 600, completed: true, clientUpdatedAt: expect.any(Number) });
+      expect(JSON.parse(String(put!.init!.body))).toEqual({ positionSec: 120, durationSec: 600, completed: true, observedAgoMs: expect.any(Number) });
     });
     expect(await screen.findByRole('button', { name: 'Desmarcar como concluída' })).toBeInTheDocument();
   });
@@ -170,7 +170,7 @@ describe('LessonPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Marcar como concluída' }));
     await waitFor(() => expect(calls.some((c) => c.url === '/api/progress/2')).toBe(true));
     const put = calls.find((c) => c.url === '/api/progress/2')!;
-    expect(JSON.parse(String(put.init!.body))).toEqual({ positionSec: 10, durationSec: 120, completed: true, clientUpdatedAt: expect.any(Number) });
+    expect(JSON.parse(String(put.init!.body))).toEqual({ positionSec: 10, durationSec: 120, completed: true, observedAgoMs: expect.any(Number) });
   });
 
   it('a conclusão automática recarrega o curso (lista lateral)', async () => {
@@ -536,7 +536,7 @@ describe('LessonPage: fim da aula e troca para a próxima', () => {
     prepare(video, 0); // o navegador zera ao trocar o src
     fireEvent.click(screen.getByRole('link', { name: /Próxima/ }));
     await screen.findByRole('heading', { name: 'Aula 2' });
-    await waitFor(() => expect(putsFor(calls, 1)).toEqual([{ positionSec: 500, durationSec: 600, clientUpdatedAt: expect.any(Number) }]));
+    await waitFor(() => expect(putsFor(calls, 1)).toEqual([{ positionSec: 500, durationSec: 600, observedAgoMs: expect.any(Number) }]));
 
     // eventos da fonte nova antes do loadedmetadata não gravam 0 na aula 2
     fireEvent.timeUpdate(video);
@@ -546,7 +546,7 @@ describe('LessonPage: fim da aula e troca para a próxima', () => {
     fireEvent.loadedMetadata(video);
     expect(video.currentTime).toBe(97);
     fireEvent.pause(video);
-    await waitFor(() => expect(putsFor(calls, 2)).toEqual([{ positionSec: 97, durationSec: 600, clientUpdatedAt: expect.any(Number) }]));
+    await waitFor(() => expect(putsFor(calls, 2)).toEqual([{ positionSec: 97, durationSec: 600, observedAgoMs: expect.any(Number) }]));
   });
 
   it('a aula concluída com ≥ 90% recomeça do zero ao ser aberta pelo cartão de fim', async () => {
@@ -693,7 +693,7 @@ describe('LessonPage: feedback e resiliência', () => {
       window.dispatchEvent(new Event('online'));
     });
     await waitFor(() => expect(localStorage.getItem('estudos.pendente.2')).toBeNull());
-    expect(puts().at(-1)).toEqual({ positionSec: 300, durationSec: 600, clientUpdatedAt: salvo.atualizadoEm }); // reenvia com o carimbo da observação
+    expect(puts().at(-1)).toEqual({ positionSec: 300, durationSec: 600, observedAgoMs: expect.any(Number) }); // reenvia com a idade da observação
     await waitFor(() => expect(screen.queryByText(/Nova tentativa/)).toBeNull());
     expect(await screen.findByText('Progresso salvo')).toBeInTheDocument();
   });
@@ -740,8 +740,8 @@ describe('LessonPage: feedback e resiliência', () => {
     );
     renderRoute(<LessonPage />, '/aula/:id', '/aula/2');
     await waitFor(() => expect(localStorage.length).toBe(0));
-    expect(calls).toContain('PUT /api/progress/2 {"positionSec":77,"durationSec":600,"clientUpdatedAt":1}');
-    expect(calls).toContain('PUT /api/progress/9 {"positionSec":5,"durationSec":100,"clientUpdatedAt":1}');
+    expect(calls.some((c) => /^PUT \/api\/progress\/2 \{"positionSec":77,"durationSec":600,"observedAgoMs":\d+\}$/.test(c))).toBe(true);
+    expect(calls.some((c) => /^PUT \/api\/progress\/9 \{"positionSec":5,"durationSec":100,"observedAgoMs":\d+\}$/.test(c))).toBe(true);
   });
 
   it('localStorage que lança erro não quebra a falha de salvamento', async () => {

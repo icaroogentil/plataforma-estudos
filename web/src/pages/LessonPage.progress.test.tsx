@@ -2,7 +2,7 @@
 /**
  * Integridade do progresso de estudo contra um SERVIDOR FALSO COM ESTADO: o GET da aula devolve o
  * que foi gravado, o PUT segue as regras de server/store/progress.ts (conclusão automática a 90%,
- * supressão manual e "vale a gravação mais recente" por clientUpdatedAt) e a ordem das respostas
+ * supressão manual e "vale a gravação mais recente" por observedAgoMs) e a ordem das respostas
  * é controlável por portões.
  */
 import '@testing-library/jest-dom/vitest';
@@ -23,7 +23,7 @@ const course = {
   ] },
 };
 
-type Body = { positionSec: number; durationSec: number; completed?: boolean; clientUpdatedAt?: number };
+type Body = { positionSec: number; durationSec: number; completed?: boolean; observedAgoMs?: number };
 interface Gates {
   /** Segura o GET da aula (o estado é lido quando a requisição chega). */
   lessonGet?: (id: number, n: number) => Promise<void> | undefined;
@@ -74,10 +74,10 @@ function fakeServer(initial: Record<number, number | { pos: number; at: number }
       if (typeof f === 'number') return { ok: false, status: f, statusText: 'Erro', json: async () => ({}) };
       puts.push({ id, body });
       const now = Date.now();
-      const stamp = body.clientUpdatedAt === undefined ? now : Math.min(body.clientUpdatedAt, now + 300_000);
+      const stamp = now - (body.observedAgoMs ?? 0);
       const stored = () => ({ positionSec: pos[id] ?? 0, durationSec: dur[id] ?? 600, completed: completed[id] ?? false });
       let resp;
-      if (at[id] !== undefined && body.clientUpdatedAt !== undefined && at[id] > stamp) {
+      if (at[id] !== undefined && body.observedAgoMs !== undefined && at[id] > stamp) {
         resp = stored(); // gravação mais antiga: ignorada
       } else {
         pos[id] = body.positionSec;
@@ -236,7 +236,8 @@ describe('integridade do progresso (servidor falso com estado)', () => {
     renderApp(<LessonPage />, '/aula/1');
     await screen.findByRole('heading', { name: 'Aula 1' });
     await waitFor(() => expect(localStorage.getItem('estudos.pendente.2')).toBeNull());
-    expect(srv.puts.find((p) => p.id === 2)?.body).toEqual({ positionSec: 50, durationSec: 600, clientUpdatedAt: ontem });
+    expect(srv.puts.find((p) => p.id === 2)?.body).toEqual({ positionSec: 50, durationSec: 600, observedAgoMs: expect.any(Number) });
+    expect(srv.puts.find((p) => p.id === 2)!.body.observedAgoMs).toBeGreaterThanOrEqual(86_400_000);
     expect(srv.pos[2]).toBe(550);
   });
 

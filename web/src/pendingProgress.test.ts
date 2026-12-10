@@ -62,9 +62,9 @@ describe('enviarPendentes', () => {
     salvarPendente(2, p(20));
     const send = vi.fn().mockResolvedValue(undefined);
     const r = await enviarPendentes(send);
-    // o carimbo da observação vai junto: o servidor ignora o pendente se já tiver algo mais novo
-    expect(send).toHaveBeenCalledWith(1, { positionSec: 10, durationSec: 600, clientUpdatedAt: 1000 });
-    expect(send).toHaveBeenCalledWith(2, { positionSec: 20, durationSec: 600, clientUpdatedAt: 1000 });
+    // a idade da observação vai junto: o servidor ignora o pendente se já tiver algo mais novo
+    expect(send).toHaveBeenCalledWith(1, { positionSec: 10, durationSec: 600, observedAgoMs: expect.any(Number) }, 1000);
+    expect(send).toHaveBeenCalledWith(2, { positionSec: 20, durationSec: 600, observedAgoMs: expect.any(Number) }, 1000);
     expect(r).toEqual({ enviados: 2, falhas: 0, descartados: 0 });
     expect(listarPendentes()).toEqual([]);
   });
