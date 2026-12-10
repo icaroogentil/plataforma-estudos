@@ -1,0 +1,45 @@
+/* Player: barra de controles extras e pílula de retomada. Só tokens. */
+.player-stage { position: relative; }
+
+.resume-pill {
+  position: absolute; left: var(--sp-3); bottom: calc(var(--sp-3) + 56px); /* acima dos controles nativos */
+  display: inline-flex; align-items: center; gap: var(--sp-2);
+  max-width: calc(100% - var(--sp-5)); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3);
+  background: var(--overlay); color: var(--on-overlay);
+  border-radius: var(--radius-pill); font-size: var(--fs-sm);
+  animation: resume-pill-in 200ms ease-out;
+}
+.resume-pill-btn, .resume-pill-close {
+  min-height: var(--tap); border: 0; border-radius: var(--radius-pill);
+  background: transparent; color: inherit; font: inherit; cursor: pointer;
+}
+.resume-pill-btn { padding: 0 var(--sp-3); font-weight: 600; text-decoration: underline; }
+.resume-pill-close { width: var(--tap); display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.resume-pill-btn:focus-visible, .resume-pill-close:focus-visible { outline: 2px solid var(--on-overlay); outline-offset: -2px; }
+@keyframes resume-pill-in { from { opacity: 0; } to { opacity: 1; } }
+
+.player-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); background: var(--surface); }
+.pt-btn {
+  min-width: var(--tap); min-height: var(--tap); padding: 0 var(--sp-3);
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1);
+  background: transparent; color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-md);
+  font: inherit; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.pt-btn:hover { background: var(--surface-2, var(--border)); }
+.pt-btn[aria-pressed='true'] { border-color: var(--focus); }
+.pt-btn:focus-visible, .pt-speed select:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.pt-speed { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); margin-left: auto; font-size: var(--fs-sm); color: var(--text-2); }
+.pt-speed select {
+  min-height: var(--tap); padding: 0 var(--sp-3); font: inherit; font-weight: 600; font-variant-numeric: tabular-nums;
+  color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md);
+}
+.pt-pip { flex: none; }
+
+@media (max-width: 767px) {
+  .player-toolbar { padding-inline: var(--page-x, var(--sp-3)); }
+  .pt-speed-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } /* só o "1,25x" fica à vista; o rótulo segue para leitores de tela */
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .resume-pill { animation: none; }
+}

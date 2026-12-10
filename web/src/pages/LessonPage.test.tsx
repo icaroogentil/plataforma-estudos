@@ -67,6 +67,23 @@ describe('LessonPage', () => {
     expect(screen.getByRole('link', { name: /Próxima/ })).toHaveAttribute('href', '/aula/3');
   });
 
+  it('?play=1 pede para tocar ao carregar; sem o parâmetro não toca', async () => {
+    const play = vi.fn().mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(play);
+    stubFetch();
+    const { unmount } = renderRoute(<LessonPage />, '/aula/:id', '/aula/2?play=1');
+    await screen.findByRole('heading', { name: 'Segunda aula' });
+    fireEvent.loadedMetadata(document.querySelector('video') as HTMLVideoElement);
+    expect(play).toHaveBeenCalledTimes(1);
+    unmount();
+
+    play.mockClear();
+    renderRoute(<LessonPage />, '/aula/:id', '/aula/2');
+    await screen.findByRole('heading', { name: 'Segunda aula' });
+    fireEvent.loadedMetadata(document.querySelector('video') as HTMLVideoElement);
+    expect(play).not.toHaveBeenCalled();
+  });
+
   it('marca como concluída enviando completed=true', async () => {
     const calls = stubFetch();
     renderRoute(<LessonPage />, '/aula/:id', '/aula/2');

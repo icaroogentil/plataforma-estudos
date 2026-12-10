@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import type { CourseTreeDto, LessonDetailDto } from '../../../shared/dto';
 import { api } from '../api';
 import { AttachmentList } from '../components/AttachmentList';
@@ -37,6 +37,8 @@ function applyCompleted(qc: ReturnType<typeof useQueryClient>, lessonId: number,
 
 export function LessonPage() {
   const id = Number(useParams().id);
+  const [searchParams] = useSearchParams();
+  const autoPlay = searchParams.get('play') === '1';
   const qc = useQueryClient();
   const toast = useToast();
   const lessonQ = useQuery({ queryKey: ['lesson', id], queryFn: () => api.lesson(id) });
@@ -139,6 +141,7 @@ export function LessonPage() {
                 key={lesson.id}
                 src={`/media/${lesson.id}`}
                 startAt={startAt}
+                autoPlay={autoPlay}
                 onProgress={(p, d) => {
                   last.current = { lessonId: lesson.id, pos: p, dur: d };
                   void save(p, d);
