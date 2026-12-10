@@ -1,0 +1,156 @@
+/* Primitivos (Button, Badge, ProgressBar, SegmentedProgress, Banner, Toast, Skeleton, ErrorState). Só tokens. */
+
+/* ===== Button ===== */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2);
+  min-height: var(--tap); padding: 0 20px;
+  border: 1px solid transparent; border-radius: var(--radius-md);
+  font-size: var(--fs-body); font-weight: 600; line-height: 1.2; text-decoration: none; white-space: nowrap;
+  touch-action: manipulation; cursor: pointer;
+}
+.btn-sm { min-height: 36px; padding: 0 var(--sp-3); font-size: var(--fs-sm); }
+.btn-icon { width: var(--tap); padding: 0; }
+.btn-block { display: flex; width: 100%; }
+@media (max-width: 767px) { .btn-block:not(.btn-sm) { min-height: 48px; } }
+/* Alvo de toque mínimo no celular mesmo no tamanho pequeno */
+@media (pointer: coarse) { .btn-sm { min-height: var(--tap); } }
+
+.btn-primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.btn-secondary { background: var(--surface); color: var(--text); border-color: var(--border-strong); }
+.btn-ghost { background: transparent; color: var(--text-2); border-color: transparent; }
+.btn-danger { background: var(--danger-bg); color: var(--danger-text); border-color: var(--danger); }
+
+@media (hover: hover) {
+  .btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .btn-secondary:hover:not(:disabled), .btn-ghost:hover:not(:disabled) { background: var(--surface-2); }
+  .btn-danger:hover:not(:disabled) { background: var(--danger-bg); filter: brightness(.96); }
+}
+.btn-primary:active:not(:disabled) { background: var(--accent-hover); }
+.btn-ghost:active:not(:disabled), .btn-secondary:active:not(:disabled) { background: var(--surface-3); }
+.btn:disabled { cursor: not-allowed; }
+.btn-primary:disabled { background: var(--surface-2); border-color: var(--border); color: var(--text-disabled); }
+.btn-secondary:disabled, .btn-danger:disabled { border-color: var(--border); }
+.btn[aria-busy="true"]:disabled { color: inherit; cursor: progress; opacity: .85; }
+.btn-primary[aria-busy="true"]:disabled { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+
+.btn-spinner {
+  width: 16px; height: 16px; flex: none; border-radius: 50%;
+  border: 2px solid currentColor; border-right-color: transparent;
+  animation: ui-spin .8s linear infinite;
+}
+@keyframes ui-spin { to { transform: rotate(360deg); } }
+
+/* ===== Badge ===== */
+.badge-ui {
+  display: inline-flex; align-items: center; gap: var(--sp-1);
+  height: 22px; padding: 0 var(--sp-2); border-radius: var(--radius-sm);
+  font-size: var(--fs-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap;
+}
+.badge-neutral { background: var(--surface-2); color: var(--text-2); }
+.badge-accent { background: var(--accent-soft); color: var(--accent-soft-text); }
+.badge-warn { background: var(--warn-bg); color: var(--warn-text); }
+.badge-danger { background: var(--danger-bg); color: var(--danger-text); }
+.badge-info { background: var(--info-bg); color: var(--info-text); }
+
+/* ===== ProgressBar ===== */
+.progress { background: var(--track); border-radius: var(--radius-pill); overflow: hidden; }
+.progress-sm { height: 4px; }
+.progress-md { height: 8px; }
+.progress-lg { height: 10px; }
+.progress-fill {
+  height: 100%; width: 100%; background: var(--accent); border-radius: inherit;
+  transform-origin: left; transition: transform var(--dur-base) var(--ease-out);
+}
+
+/* ===== SegmentedProgress ===== */
+.seg-progress { display: flex; gap: 2px; height: 8px; }
+.seg { flex-basis: 0; min-width: 4px; background: var(--track); border-radius: 2px; overflow: hidden; }
+.seg-fill {
+  height: 100%; width: 100%; background: var(--accent);
+  transform-origin: left; transition: transform var(--dur-base) var(--ease-out);
+}
+.seg-current { box-shadow: 0 0 0 2px var(--focus); }
+.seg-progress .seg:first-child { border-top-left-radius: var(--radius-pill); border-bottom-left-radius: var(--radius-pill); }
+.seg-progress .seg:last-child { border-top-right-radius: var(--radius-pill); border-bottom-right-radius: var(--radius-pill); }
+
+/* ===== Banner ===== */
+.banner {
+  display: flex; align-items: flex-start; gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4); border-radius: var(--radius-md); font-size: var(--fs-sm);
+}
+.banner-icon { flex: none; margin-top: 1px; }
+.banner-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.banner-action { flex: none; align-self: center; }
+.banner-info { background: var(--info-bg); color: var(--info-text); }
+.banner-warn { background: var(--warn-bg); color: var(--warn-text); }
+.banner-warn .banner-icon { color: var(--warn-icon); }
+.banner-danger { background: var(--danger-bg); color: var(--danger-text); }
+.banner-close {
+  flex: none; align-self: center; display: inline-flex; align-items: center; justify-content: center;
+  width: var(--tap); min-height: var(--tap); margin: calc(var(--sp-2) * -1) calc(var(--sp-3) * -1) calc(var(--sp-2) * -1) 0;
+  padding: 0; border: 0; background: transparent; color: inherit;
+}
+@media (hover: hover) { .banner-close:hover:not(:disabled) { background: transparent; opacity: .7; } }
+
+/* ===== Toast ===== */
+.toast-host {
+  position: fixed; z-index: 100; left: 0; right: 0;
+  bottom: calc(var(--actionbar-h) + var(--sp-3) + env(safe-area-inset-bottom, 0px));
+  display: flex; justify-content: center; padding: 0 var(--sp-4); pointer-events: none;
+}
+.toast-region:empty { display: none; }
+@media (min-width: 768px) {
+  .toast-host { justify-content: flex-start; bottom: var(--sp-5); padding: 0 var(--sp-5); }
+}
+.toast {
+  pointer-events: auto; display: flex; align-items: center; gap: var(--sp-2);
+  max-width: min(480px, 100%); padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
+  background: var(--text); color: var(--bg); border-radius: var(--radius-md); box-shadow: var(--shadow-2);
+  font-size: var(--fs-sm); animation: toast-in var(--dur-base) var(--ease-out);
+}
+.toast-error { background: var(--danger-bg); color: var(--danger-text); box-shadow: 0 0 0 1px var(--danger), var(--shadow-2); }
+.toast-message { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.toast-action, .toast-close {
+  min-height: var(--tap); padding: 0 var(--sp-3); border: 0; background: transparent; color: inherit;
+  font-weight: 600; text-decoration: underline; text-underline-offset: 3px;
+}
+.toast-close { width: var(--tap); padding: 0; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+@media (hover: hover) {
+  .toast-action:hover:not(:disabled), .toast-close:hover:not(:disabled) { background: transparent; opacity: .75; }
+}
+.toast :focus-visible { outline-color: var(--focus); }
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* ===== Skeleton ===== */
+.skeleton { background: var(--surface-2); border-radius: var(--radius-sm); }
+.skeleton-block { width: 100%; height: 1rem; }
+.skeleton-text { width: 100%; height: 1em; }
+.skeleton-circle { width: 40px; height: 40px; border-radius: 50%; }
+.skeleton-delayed { opacity: 0; animation: skeleton-appear 0s linear forwards; }
+.skeleton:not(.skeleton-delayed) {
+  background-image: linear-gradient(90deg, transparent, var(--surface-3), transparent);
+  background-size: 200% 100%; background-repeat: no-repeat;
+  animation: skeleton-shine 1.2s ease-in-out infinite;
+}
+@keyframes skeleton-appear { to { opacity: 1; } }
+@keyframes skeleton-shine { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+/* ===== ErrorState ===== */
+.error-state {
+  display: flex; flex-direction: column; align-items: center; gap: var(--sp-3);
+  padding: var(--sp-7) var(--sp-4); text-align: center;
+}
+.error-state-icon { color: var(--danger); }
+.error-state-title { margin: 0; font-size: var(--fs-h2); }
+.error-state-desc { margin: 0; max-width: 46ch; color: var(--text-2); }
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton:not(.skeleton-delayed) { animation: none; background-image: none; }
+  .toast { animation: none; }
+  .progress-fill, .seg-fill { transition: none; }
+  .btn-spinner { animation-duration: 2s; }
+}
+@media (forced-colors: active) {
+  .toast, .banner, .badge-ui { border: 1px solid CanvasText; }
+  .progress, .seg { border: 1px solid CanvasText; }
+}

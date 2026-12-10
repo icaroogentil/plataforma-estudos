@@ -9,8 +9,6 @@ main { max-width: 1200px; margin: 0 auto; padding: var(--sp-4); }
 .badge { align-self: flex-start; background: #ffd60a; color: #1c1c1e; border-radius: 999px; padding: 0.1rem 0.6rem; font-size: 0.8rem; text-decoration: none; }
 .badge.warn { background: #ff453a; color: #fff; }
 .muted { color: var(--text-3); font-size: 0.9rem; }
-.bar { height: 6px; background: var(--track); border-radius: 3px; overflow: hidden; }
-.bar-fill { height: 100%; background: var(--accent); }
 .group > summary { cursor: pointer; font-weight: 600; padding: 0.4rem 0; }
 .lessons { list-style: none; padding: 0; margin: 0.25rem 0; }
 .lessons li { padding: 0.25rem 0; }
