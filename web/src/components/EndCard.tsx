@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { AfterLesson } from '../courseTree';
 import { formatDuration } from '../format';
@@ -6,6 +6,23 @@ import { lerAutoProxima, salvarAutoProxima } from '../prefs';
 import { Button, buttonClassName } from './Button';
 
 export const CONTAGEM_SEGUNDOS = 8;
+
+const COMPACTO = '(max-width: 767px) and (orientation: portrait)';
+
+/** Celular em retrato: o vídeo tem ~210 px de altura, então o cartão esconde o secundário atrás de "Mais". */
+function useCompacto(): boolean {
+  const consulta = () => (typeof window.matchMedia === 'function' ? window.matchMedia(COMPACTO) : null);
+  const [compacto, setCompacto] = useState(() => consulta()?.matches ?? false);
+  useEffect(() => {
+    const mq = consulta();
+    if (!mq) return;
+    const atualizar = () => setCompacto(mq.matches);
+    atualizar();
+    mq.addEventListener?.('change', atualizar);
+    return () => mq.removeEventListener?.('change', atualizar);
+  }, []);
+  return compacto;
+}
 
 interface Props {
   after: AfterLesson;
@@ -24,6 +41,9 @@ export function EndCard({ after, courseId, courseName, onReplay }: Props) {
   const [restante, setRestante] = useState(CONTAGEM_SEGUNDOS);
   const [aviso, setAviso] = useState('');
   const raiz = useRef<HTMLDivElement>(null);
+  const compacto = useCompacto();
+  const [mais, setMais] = useState(false);
+  const maisId = useId();
   const contando = nextId !== null && auto && !cancelado;
 
   const ir = () => {
@@ -98,6 +118,26 @@ export function EndCard({ after, courseId, courseName, onReplay }: Props) {
     </Button>
   );
 
+  /** Compacto: o secundário (replay e interruptor) vai atrás de "Mais"; senão, tudo à vista. */
+  const maisBtn = compacto ? (
+    <Button variant="ghost" className="endcard-more-btn" aria-expanded={mais} aria-controls={maisId} onClick={() => setMais((m) => !m)}>
+      Mais
+    </Button>
+  ) : null;
+  const extras = (comInterruptor: boolean) =>
+    compacto ? (
+      mais ? (
+        <div className="endcard-more" id={maisId}>
+          {replayBtn}
+          {comInterruptor ? interruptor : null}
+        </div>
+      ) : null
+    ) : (
+      <>
+        {comInterruptor ? interruptor : null}
+      </>
+    );
+
   if (after.kind === 'end') {
     const concluido = after.pending === 0;
     return (
@@ -118,8 +158,9 @@ export function EndCard({ after, courseId, courseName, onReplay }: Props) {
             <Link to="/" className={buttonClassName({ variant: 'secondary' })}>
               Biblioteca
             </Link>
-            {replayBtn}
+            {compacto ? maisBtn : replayBtn}
           </div>
+          {extras(false)}
         </div>
       </div>
     );
@@ -159,9 +200,9 @@ export function EndCard({ after, courseId, courseName, onReplay }: Props) {
               Cancelar
             </Button>
           ) : null}
-          {replayBtn}
+          {compacto ? maisBtn : replayBtn}
         </div>
-        {interruptor}
+        {extras(true)}
       </div>
     </div>
   );

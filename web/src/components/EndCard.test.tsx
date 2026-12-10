@@ -178,3 +178,39 @@ describe('EndCard: acessibilidade', () => {
     expect(screen.getByRole('switch', { name: 'Reproduzir a próxima automaticamente' })).toBeInTheDocument();
   });
 });
+
+describe('EndCard: celular em retrato (compacto)', () => {
+  const COMPACTO = '(max-width: 767px) and (orientation: portrait)';
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === COMPACTO, media: q, addEventListener() {}, removeEventListener() {} }));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('esconde "Assistir de novo" e o interruptor atrás do botão Mais', () => {
+    setup(proxima);
+    expect(screen.getByRole('button', { name: 'Ir agora' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Assistir de novo' })).toBeNull();
+    expect(screen.queryByRole('switch')).toBeNull();
+    const mais = screen.getByRole('button', { name: 'Mais' });
+    expect(mais).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(mais);
+    expect(mais).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Assistir de novo' })).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: /Reproduzir a próxima automaticamente/ })).toBeInTheDocument();
+  });
+
+  it('o "Assistir de novo" dentro do Mais ainda reinicia o vídeo', () => {
+    const { onReplay } = setup(proxima);
+    fireEvent.click(screen.getByRole('button', { name: 'Mais' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Assistir de novo' }));
+    expect(onReplay).toHaveBeenCalledTimes(1);
+  });
+
+  it('no fim do curso também compacta o "Assistir de novo"', () => {
+    setup({ kind: 'end', pending: 0 });
+    expect(screen.queryByRole('button', { name: 'Assistir de novo' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Mais' }));
+    expect(screen.getByRole('button', { name: 'Assistir de novo' })).toBeInTheDocument();
+  });
+});

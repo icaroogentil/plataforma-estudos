@@ -1,9 +1,9 @@
+/// <reference types="node" />
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { COVER_PALETTES } from './cover';
 
-const css = readFileSync(resolve(__dirname, 'styles/library.css'), 'utf8');
+const css = readFileSync(new URL('./styles/library.css', import.meta.url), 'utf8');
 
 function bloco(seletor: RegExp): string {
   const m = css.match(new RegExp(seletor.source + String.raw`\s*\{([^}]*)\}`));

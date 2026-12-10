@@ -35,6 +35,23 @@
   .endcard { padding: var(--sp-3); gap: var(--sp-2); }
 }
 
+/* Celular em retrato (vídeo ~210 px de altura): título e contagem na mesma linha, botões em linha
+   (>= 44 px) e o secundário atrás de "Mais" (EndCard usa a mesma media query). Rolagem interna só como último recurso. */
+@media (max-width: 767px) and (orientation: portrait) {
+  .endcard { padding: var(--sp-2) var(--sp-3); align-items: flex-start; }
+  .endcard-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--sp-3); row-gap: var(--sp-1); }
+  .endcard-body > * { grid-column: 1 / -1; }
+  .endcard-body > .endcard-title { grid-column: 1; }
+  .endcard-body > .endcard-count { grid-column: 2; margin: 0; }
+  .endcard-count > span:last-child { display: none; }
+  .endcard-ring, .endcard-ring svg { width: 36px; height: 36px; }
+  .endcard-title { font-size: var(--fs-body); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .endcard-actions { flex-wrap: nowrap; margin-top: 0; }
+  .endcard-actions .btn { min-height: var(--tap); padding: 0 var(--sp-3); flex: 0 1 auto; min-width: 0; }
+  .endcard-actions .btn-primary { flex: 1 1 auto; }
+  .endcard-more { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); }
+}
+
 /* Movimento reduzido: sem o anel animado; fica só o número. */
 @media (prefers-reduced-motion: reduce) {
   .endcard-ring svg { display: none; }
