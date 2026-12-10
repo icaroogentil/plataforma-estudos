@@ -102,6 +102,19 @@ describe('API', () => {
     expect(none.statusCode).toBe(404);
   });
 
+  it('aceita clientUpdatedAt opcional, valida e ignora gravação mais antiga', async () => {
+    const put = (payload: unknown) => app.inject({ method: 'PUT', url: '/api/progress/1', payload: payload as object });
+    for (const bad of [-1, 'x', null, Number.MAX_VALUE * 10]) {
+      expect((await put({ positionSec: 1, durationSec: 100, clientUpdatedAt: bad })).statusCode).toBe(400);
+    }
+    const novo = await put({ positionSec: 60, durationSec: 100, clientUpdatedAt: Date.now() });
+    expect(novo.statusCode).toBe(200);
+    const velho = await put({ positionSec: 5, durationSec: 100, clientUpdatedAt: Date.now() - 86_400_000 });
+    expect(velho.statusCode).toBe(200);
+    expect(velho.json<ProgressDto>()).toEqual({ positionSec: 60, durationSec: 100, completed: false });
+    expect((await json<LessonDetailDto>('/api/lessons/1')).positionSec).toBe(60);
+  });
+
   it('mantém o progresso quando um arquivo é renomeado e a pasta é atualizada', async () => {
     await app.inject({ method: 'PUT', url: '/api/progress/1', payload: { positionSec: 20, durationSec: 100, completed: true } });
     fs.renameSync(path.join(mod(), 'M01V01 - Introdução.mp4'), path.join(mod(), 'M01V01 - Abertura.mp4'));

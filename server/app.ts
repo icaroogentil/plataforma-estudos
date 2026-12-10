@@ -31,7 +31,10 @@ function parseProgressBody(raw: unknown): SaveProgressBody | null {
   const ok = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x >= 0;
   if (!ok(o.positionSec) || !ok(o.durationSec)) return null;
   if (o.completed !== undefined && typeof o.completed !== 'boolean') return null;
-  return { positionSec: o.positionSec, durationSec: o.durationSec, completed: o.completed };
+  if (o.clientUpdatedAt !== undefined && !ok(o.clientUpdatedAt)) return null;
+  const body: SaveProgressBody = { positionSec: o.positionSec, durationSec: o.durationSec, completed: o.completed };
+  if (o.clientUpdatedAt !== undefined) body.clientUpdatedAt = o.clientUpdatedAt;
+  return body;
 }
 
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
