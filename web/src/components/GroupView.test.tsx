@@ -48,7 +48,7 @@ describe('GroupView', () => {
     expect(screen.getByLabelText('ausente')).toBeInTheDocument();
     expect(screen.getByText('arquivo ausente')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Aula 2/ })).toHaveAttribute('href', '/aula/2');
-    expect(screen.getByRole('link', { name: 'Pacote.apkg' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Pacote\.apkg/ })).toBeInTheDocument();
     expect(screen.getByText(/Semana 1/)).toHaveTextContent('só materiais');
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
   });

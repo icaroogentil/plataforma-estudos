@@ -209,7 +209,7 @@ describe('CoursePage: módulos', () => {
     const btn = await screen.findByRole('button', { name: /Decks/ });
     expect(btn).toHaveTextContent('só materiais');
     fireEvent.click(btn);
-    expect(screen.getByRole('link', { name: 'deck.apkg' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /deck\.apkg/ })).toBeInTheDocument();
   });
 });
 

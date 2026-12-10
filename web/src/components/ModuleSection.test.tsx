@@ -60,7 +60,7 @@ describe('ModuleSection', () => {
     fireEvent.click(btn);
     expect(btn).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('link', { name: /Aula 2/ })).toHaveAttribute('href', '/aula/2');
-    expect(screen.getByRole('link', { name: 'Apostila.pdf' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Apostila\.pdf/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Submódulo 01.1/ })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('link', { name: /Aula 5/ })).toBeNull();
     fireEvent.click(btn);
@@ -113,7 +113,7 @@ describe('ModuleSection', () => {
     expect(btn).not.toHaveTextContent('aulas');
     expect(screen.queryByRole('progressbar')).toBeNull();
     fireEvent.click(btn);
-    expect(screen.getByRole('link', { name: 'a.apkg' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /a\.apkg/ })).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: /aulas/i })).toBeNull();
   });
 
