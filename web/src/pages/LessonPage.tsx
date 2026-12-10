@@ -162,8 +162,15 @@ export function LessonPage() {
             nextTitle={nextTitle}
             onToggle={() => void toggleCompleted()}
           />
-          <AttachmentList attachments={lesson.attachments} title="Anexos da aula" />
-          <AttachmentList attachments={lesson.groupAttachments} title="Materiais do módulo" />
+          {lesson.attachments.length + lesson.groupAttachments.length > 0 ? (
+            <section className="lesson-materials" aria-labelledby="lesson-materials-title">
+              <h2 id="lesson-materials-title" className="lesson-materials-title">
+                Materiais
+              </h2>
+              <AttachmentList attachments={lesson.attachments} title="Desta aula" />
+              <AttachmentList attachments={lesson.groupAttachments} title="Do módulo" collapsible />
+            </section>
+          ) : null}
         </div>
         {courseQ.data ? <CourseOutline course={courseQ.data} currentLessonId={lesson.id} /> : null}
       </div>

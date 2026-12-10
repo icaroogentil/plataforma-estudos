@@ -61,10 +61,49 @@ describe('LessonPage', () => {
     renderRoute(<LessonPage />, '/aula/:id', '/aula/2');
     expect(await screen.findByRole('heading', { name: 'Segunda aula' })).toBeInTheDocument();
     expect(document.querySelector('video')).toHaveAttribute('src', '/media/2');
-    expect(screen.getByRole('link', { name: 'Roteiro.pdf' })).toHaveAttribute('href', '/files/11');
-    expect(screen.getByRole('link', { name: 'Pacote.apkg' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Roteiro\.pdf/ })).toHaveAttribute('href', '/files/11');
+    expect(screen.getByRole('link', { name: /Pacote\.apkg/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Anterior/ })).toHaveAttribute('href', '/aula/1');
     expect(screen.getByRole('link', { name: /Próxima/ })).toHaveAttribute('href', '/aula/3');
+  });
+
+  it('agrupa os materiais em "Desta aula" e "Do módulo" sob um título "Materiais"', async () => {
+    stubFetch();
+    renderRoute(<LessonPage />, '/aula/:id', '/aula/2');
+    await screen.findByRole('heading', { name: 'Segunda aula' });
+    expect(screen.getByRole('heading', { level: 2, name: 'Materiais' })).toBeInTheDocument();
+    const desta = screen.getByRole('heading', { name: /^Desta aula/ }).closest('section') as HTMLElement;
+    const doModulo = screen.getByRole('heading', { name: /^Do módulo/ }).closest('section') as HTMLElement;
+    expect(within(desta).getByRole('link', { name: /Roteiro\.pdf/ })).toBeInTheDocument();
+    expect(within(doModulo).getByRole('link', { name: /Pacote\.apkg/ })).toBeInTheDocument();
+    expect(within(desta).queryByText(/Pacote/)).toBeNull();
+  });
+
+  it('o vídeo da aula pausa ao tocar um áudio anexo', async () => {
+    const lessonComAudio = { ...lesson, attachments: [{ id: 13, name: 'Faixa.mp3', kind: 'audio', size: 10 }] };
+    stubFetch();
+    const base = globalThis.fetch as unknown as (u: string, i?: RequestInit) => Promise<unknown>;
+    vi.stubGlobal('fetch', vi.fn((u: string, i?: RequestInit) => (u === '/api/lessons/2'
+      ? Promise.resolve({ ok: true, status: 200, statusText: 'OK', json: async () => lessonComAudio })
+      : base(u, i))));
+    renderRoute(<LessonPage />, '/aula/:id', '/aula/2');
+    fireEvent.click(await screen.findByRole('button', { name: /Ouvir/ }));
+    const video = document.querySelector('video') as HTMLVideoElement;
+    const pause = vi.fn();
+    Object.defineProperty(video, 'pause', { value: pause, configurable: true });
+    fireEvent.play(document.querySelector('audio') as HTMLAudioElement);
+    expect(pause).toHaveBeenCalledTimes(1);
+  });
+
+  it('sem nenhum material, a seção "Materiais" não aparece', async () => {
+    stubFetch();
+    const base = globalThis.fetch as unknown as (u: string, i?: RequestInit) => Promise<unknown>;
+    vi.stubGlobal('fetch', vi.fn((u: string, i?: RequestInit) => (u === '/api/lessons/2'
+      ? Promise.resolve({ ok: true, status: 200, statusText: 'OK', json: async () => ({ ...lesson, attachments: [], groupAttachments: [] }) })
+      : base(u, i))));
+    renderRoute(<LessonPage />, '/aula/:id', '/aula/2');
+    await screen.findByRole('heading', { name: 'Segunda aula' });
+    expect(screen.queryByRole('heading', { name: 'Materiais' })).toBeNull();
   });
 
   it('?play=1 pede para tocar ao carregar; sem o parâmetro não toca', async () => {
