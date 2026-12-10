@@ -132,10 +132,15 @@ export function LessonPage() {
         if (saveFailedRef.current) setAttempt((a) => a + 1);
         return;
       }
-      if (saveFailedRef.current && falhaSeq.current === falhaAtStart) {
-        toast.show({ message: 'Progresso salvo', tone: 'success' });
-        setSaveFailed(false);
-        setAttempt(0);
+      if (saveFailedRef.current) {
+        if (falhaSeq.current === falhaAtStart) {
+          toast.show({ message: 'Progresso salvo', tone: 'success' });
+          setSaveFailed(false);
+          setAttempt(0);
+        } else {
+          // Uma falha nova ocorreu durante este reenvio: o ponto dela não foi enviado; tenta de novo com backoff.
+          setAttempt((a) => a + 1);
+        }
       }
     } finally {
       flushing.current = false;

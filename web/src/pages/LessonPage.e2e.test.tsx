@@ -15,7 +15,10 @@ import { ScanService } from '../../../server/scan/service';
 import { openDb } from '../../../server/store/db';
 import { ToastProvider } from '../components/Toast';
 import { renderRoute } from '../test-utils';
+import { backoffMs } from '../progressReporter';
 import { LessonPage } from './LessonPage';
+
+vi.mock('../progressReporter', async (orig) => ({ ...(await orig<typeof import('../progressReporter')>()), backoffMs: vi.fn(() => 100) }));
 
 const H = 3600_000;
 const realNow = Date.now.bind(Date);
@@ -24,6 +27,11 @@ let app: FastifyInstance;
 const net = {
   skew: 0,
   ignorarPut: undefined as undefined | ((b: { completed?: boolean }) => object | undefined),
+  offline: false,
+  /** Segura a resposta de um PUT até o portão abrir. */
+  segurar: undefined as undefined | ((b: { positionSec: number }) => Promise<void> | undefined),
+  /** Faz o PUT falhar na rede. */
+  falhar: undefined as undefined | ((b: { positionSec: number }) => boolean),
 };
 const isServerCode = () => new Error().stack!.includes('/server/');
 
@@ -43,6 +51,10 @@ beforeAll(async () => {
   vi.spyOn(Date, 'now').mockImplementation(() => realNow() + (isServerCode() ? 0 : net.skew));
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET';
+    const corpo = method === 'PUT' ? (JSON.parse(String(init!.body)) as { positionSec: number }) : undefined;
+    const portao = corpo && net.segurar?.(corpo);
+    if (portao) await portao;
+    if (net.offline || (corpo && net.falhar?.(corpo))) throw new TypeError('Failed to fetch');
     if (method === 'PUT' && net.ignorarPut) {
       const o = net.ignorarPut(JSON.parse(String(init!.body)));
       if (o) return { ok: true, status: 200, statusText: 'OK', json: async () => o };
@@ -67,6 +79,9 @@ afterEach(() => {
   localStorage.clear();
   net.skew = 0;
   net.ignorarPut = undefined;
+  net.offline = false;
+  net.segurar = undefined;
+  net.falhar = undefined;
 });
 
 const lesson = async (id: number) => (await app.inject({ method: 'GET', url: `/api/lessons/${id}` })).json() as { positionSec: number; completed: boolean };
@@ -145,5 +160,29 @@ describe('relógio do aparelho errado (servidor real)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Desmarcar como concluída' }));
     expect(await screen.findByText('Não foi possível alterar a conclusão. Tente de novo.')).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Desmarcar como concluída' })).toBeInTheDocument();
+  });
+});
+
+describe('reenvio automático (servidor real, backoff de 100 ms)', () => {
+  const faixa = () => screen.queryByText(/Não foi possível salvar o progresso/);
+
+  it('falha nova durante o reenvio agenda outra tentativa: o ponto chega, sem faixa e sem pendente', async () => {
+    vi.mocked(backoffMs).mockReturnValue(100);
+    await open(2, 'Dois');
+    net.offline = true;
+    await assistirAte(150);
+    expect(await screen.findByText(/Não foi possível salvar o progresso/)).toBeInTheDocument();
+    let soltar!: () => void;
+    net.offline = false;
+    net.segurar = (b) => (b.positionSec === 150 ? new Promise<void>((r) => (soltar = r)) : undefined);
+    net.falhar = (b) => b.positionSec === 170; // oscilação: a pausa seguinte falha
+    await tick(250); // o backoff dispara o reenvio de 150, que fica em voo
+    await assistirAte(170);
+    net.segurar = undefined;
+    net.falhar = undefined; // rede estável daqui em diante
+    soltar();
+    await waitFor(async () => expect((await lesson(2)).positionSec).toBe(170), { timeout: 3000 });
+    await waitFor(() => expect(faixa()).toBeNull(), { timeout: 3000 });
+    expect(localStorage.getItem('estudos.pendente.2')).toBeNull();
   });
 });
