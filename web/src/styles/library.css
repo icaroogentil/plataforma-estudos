@@ -7,6 +7,12 @@
 
 /* Capa gerada (cores: contraste >= 7, ver cover.ts) */
 :root, :root[data-theme="light"] {
+  --cover-1-bg: #DDE8DF; --cover-1-fg: #24402E;
+  --cover-2-bg: #DCE4EE; --cover-2-fg: #233A55;
+  --cover-3-bg: #F2DDD3; --cover-3-fg: #5A2A18;
+  --cover-4-bg: #F1E6C8; --cover-4-fg: #4D3A0A;
+  --cover-5-bg: #E8DCEA; --cover-5-fg: #43284A;
+  --cover-6-bg: #ECE6DA; --cover-6-fg: #3F382B;
 }
 :root[data-theme="dark"] {
   --cover-1-bg: #24402E; --cover-1-fg: #DDE8DF;
