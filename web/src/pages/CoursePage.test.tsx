@@ -304,7 +304,7 @@ describe('CoursePage: buscar e filtrar', () => {
     expect(document.querySelector('.att-name mark')).toBeNull();
     await buscar('AVANCA');
     const marcas = Array.from(document.querySelectorAll('.att-name mark')).map((m) => m.textContent);
-    expect(marcas).toEqual(['Avanç', 'Avanç']);
+    expect(marcas).toEqual(['Avança', 'Avança']);
     expect(screen.getByRole('link', { name: /Abrir Guia Avançado\.pdf \(abre em nova aba\)/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Abrir Apostila Avançada\.pdf \(abre em nova aba\)/ })).toBeInTheDocument();
   });
