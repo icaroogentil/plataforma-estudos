@@ -59,7 +59,10 @@ describe('ScanService', () => {
   it('avisa sobre índice no fim e aulas sem duração', async () => {
     const db = openDb(':memory:');
     const a = await new ScanService({ root, db, probe: probeOf({ durationSec: 10, indexAtEnd: true }) }).run();
-    expect(a.warnings.join('\n')).toMatch(/Curso Exemplo: 2 aula\(s\) com índice \(moov\) no fim/);
+    expect(a.info.join('\n')).toMatch(
+      /Curso Exemplo: 2 aula\(s\) com o índice no fim do arquivo; o vídeo toca normalmente, só pode demorar um pouco mais para começar/,
+    );
+    expect(a.warnings.join('\n')).not.toMatch(/índice/);
 
     const db2 = openDb(':memory:');
     const b = await new ScanService({ root, db: db2, probe: probeOf({ durationSec: null, indexAtEnd: false }) }).run();

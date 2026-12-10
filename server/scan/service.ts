@@ -133,7 +133,9 @@ export class ScanService {
 
     const counts = lessonWarningCounts(db, applied.courseId);
     if (counts.indexAtEnd > 0) {
-      warnings.push(`${dir}: ${counts.indexAtEnd} aula(s) com índice (moov) no fim do arquivo; o início pode demorar`);
+      info.push(
+        `${dir}: ${counts.indexAtEnd} aula(s) com o índice no fim do arquivo; o vídeo toca normalmente, só pode demorar um pouco mais para começar`,
+      );
     }
     if (counts.noDuration > 0) {
       warnings.push(`${dir}: ${counts.noDuration} aula(s) sem duração medida (ffprobe indisponível ou falhou)`);
