@@ -1,0 +1,60 @@
+/* Curso: cabeçalho, módulos e linhas de aula */
+.course { display: flex; flex-direction: column; gap: var(--sp-4); }
+.course-header { display: flex; flex-direction: column; gap: var(--sp-3); }
+.course-title { margin: 0; font-family: var(--font-serif); font-size: var(--fs-display); line-height: 1.15; overflow-wrap: anywhere; }
+.course-numbers { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); color: var(--text-2); }
+.course-remaining { color: var(--text-2); }
+.course-header .seg-progress { height: 8px; }
+@media (min-width: 768px) { .course-header .seg-progress { height: 10px; } }
+.course-cta { align-self: stretch; justify-content: flex-start; gap: var(--sp-3); min-height: 48px; text-align: left; text-decoration: none; }
+@media (min-width: 768px) { .course-cta { align-self: flex-start; min-height: var(--tap); max-width: 100%; } }
+.course-cta-text { display: flex; flex-direction: column; min-width: 0; }
+.course-cta-label { font-weight: 600; }
+.course-cta-where { font-size: var(--fs-sm); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.course-cta-skeleton { max-width: 320px; }
+.course-list { display: flex; flex-direction: column; gap: var(--sp-2); }
+
+/* Módulo */
+.module { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.module .module { margin: var(--sp-2) 0 0 var(--sp-3); background: transparent; }
+.module[data-depth="0"] { overflow: hidden; }
+.module[data-depth="3"] .module, .module[data-depth="3"] { margin-left: 0; }
+.module-head { display: flex; flex-direction: column; }
+.module-heading { margin: 0; font-size: var(--fs-body); }
+.module-toggle {
+  display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--tap);
+  padding: var(--sp-2) var(--sp-3); background: none; border: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.module-toggle:hover { background: var(--surface-2); }
+.module-chevron { flex: none; color: var(--text-2); }
+.module-name { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.module-info { flex: none; display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--text-2); }
+.module-time { display: none; }
+@media (min-width: 768px) { .module-time { display: inline; } }
+.module-bar { padding: 0 var(--sp-3) var(--sp-2); }
+.module-body { padding: 0 var(--sp-2) var(--sp-3); }
+
+/* Linha de aula */
+.lesson-list { list-style: none; margin: 0; padding: 0; }
+.lesson-li { content-visibility: auto; contain-intrinsic-size: auto 56px; }
+.lesson-row {
+  display: grid; grid-template-columns: 20px 2ch minmax(0, 1fr) auto; align-items: center; gap: var(--sp-3);
+  min-height: 56px; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-sm);
+  color: var(--text); text-decoration: none;
+}
+.lesson-row:hover { background: var(--surface-2); }
+.lesson-row-icon { color: var(--border-strong); }
+.lesson-row-done .lesson-row-icon { color: var(--accent); }
+.lesson-row-progress .lesson-row-icon, .lesson-row-current .lesson-row-icon { color: var(--accent); }
+.lesson-row-missing .lesson-row-icon { color: var(--warn-icon); }
+.lesson-row-num { font-variant-numeric: tabular-nums; color: var(--text-3); font-size: var(--fs-sm); text-align: right; min-width: 2ch; }
+.lesson-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lesson-row-title { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.lesson-row-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--text-3); }
+.lesson-row-meta .progress { flex: 0 1 96px; }
+.lesson-row-tag { font-weight: 600; color: var(--accent-soft-text); }
+.lesson-row-dur { font-variant-numeric: tabular-nums; font-size: var(--fs-sm); color: var(--text-3); }
+.lesson-row-current { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.lesson-row-current:hover { background: var(--accent-soft); }
+.lesson-row-current .lesson-row-meta, .lesson-row-current .lesson-row-dur, .lesson-row-current .lesson-row-num { color: var(--text-meta-on-soft); }
+.lesson-row:focus-visible, .module-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }

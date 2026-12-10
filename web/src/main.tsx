@@ -10,6 +10,7 @@ import './styles/primitives.css';
 import './styles/lesson.css';
 import './styles/player.css';
 import './styles/library.css';
+import './styles/course.css';
 import './styles.css';
 
 const client = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1 } } });
