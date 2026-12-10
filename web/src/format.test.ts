@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDuration, formatSize } from './format';
+import { formatDataHora, formatDuration, formatRelativo, formatSize } from './format';
 
 describe('formatDuration', () => {
   it('formata minutos e horas', () => {
@@ -15,5 +15,40 @@ describe('formatSize', () => {
     expect(formatSize(1536)).toBe('1.5 KB');
     expect(formatSize(5 * 1024 * 1024)).toBe('5.0 MB');
     expect(formatSize(3 * 1024 * 1024 * 1024)).toBe('3.0 GB');
+  });
+});
+
+describe('formatRelativo', () => {
+  const now = new Date(2026, 11, 10, 15, 0, 0).getTime();
+  const diasAtras = (n: number, hora = 9) => new Date(2026, 11, 10 - n, hora, 0, 0).getTime();
+
+  it('hoje e ontem pelo dia do calendário, não por 24 h', () => {
+    expect(formatRelativo(now - 60_000, now)).toBe('hoje');
+    expect(formatRelativo(diasAtras(0, 0), now)).toBe('hoje');
+    expect(formatRelativo(diasAtras(1, 23), now)).toBe('ontem');
+  });
+
+  it('dias, semanas e meses', () => {
+    expect(formatRelativo(diasAtras(2), now)).toBe('há 2 dias');
+    expect(formatRelativo(diasAtras(6), now)).toBe('há 6 dias');
+    expect(formatRelativo(diasAtras(7), now)).toBe('há 1 semana');
+    expect(formatRelativo(diasAtras(15), now)).toBe('há 2 semanas');
+    expect(formatRelativo(diasAtras(30), now)).toBe('há 1 mês');
+    expect(formatRelativo(diasAtras(75), now)).toBe('há 2 meses');
+  });
+
+  it('datas futuras ou inválidas contam como hoje', () => {
+    expect(formatRelativo(now + 3 * 86_400_000, now)).toBe('hoje');
+    expect(formatRelativo(-5, now)).not.toBe('hoje');
+    expect(formatRelativo(Number.NaN, now)).toBe('hoje');
+  });
+});
+
+describe('formatDataHora', () => {
+  const now = new Date(2026, 11, 10, 15, 0, 0).getTime();
+  it('usa hoje/ontem com a hora e a data completa nos demais casos', () => {
+    expect(formatDataHora(new Date(2026, 11, 10, 14, 2).getTime(), now)).toBe('hoje, 14:02');
+    expect(formatDataHora(new Date(2026, 11, 9, 8, 5).getTime(), now)).toBe('ontem, 08:05');
+    expect(formatDataHora(new Date(2026, 10, 1, 8, 5).getTime(), now)).toMatch(/^01\/11\/2026,? 08:05$/);
   });
 });
