@@ -14,11 +14,13 @@ function Raiz() {
     <>
       <Link to="/a">ir a</Link>
       <Link to="/b">ir b</Link>
+      <Link to="/c">ir c</Link>
       <main ref={ref} tabIndex={-1}>
         <Routes>
           <Route path="/" element={<h1>Início</h1>} />
           <Route path="/a" element={<h1>Página A</h1>} />
           <Route path="/b" element={<p>sem título</p>} />
+          <Route path="/c" element={<div data-route-focus="self"><h1>Cuida do próprio foco</h1></div>} />
         </Routes>
       </main>
     </>
@@ -35,6 +37,12 @@ describe('useRouteFocus', () => {
     render(<MemoryRouter><Raiz /></MemoryRouter>);
     act(() => screen.getByRole('link', { name: 'ir a' }).click());
     expect(screen.getByRole('heading', { name: 'Página A' })).toHaveFocus();
+  });
+
+  it('página marcada com data-route-focus="self" cuida do próprio foco: o hook não mexe', () => {
+    render(<MemoryRouter><Raiz /></MemoryRouter>);
+    act(() => screen.getByRole('link', { name: 'ir c' }).click());
+    expect(document.body).toHaveFocus();
   });
 
   it('sem h1 foca o main', () => {
