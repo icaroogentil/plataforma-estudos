@@ -1,22 +1,24 @@
 # Plataforma de estudos
 
-Área de membros pessoal sobre uma pasta local de cursos. Um processo Node serve a API, o streaming de vídeo (HTTP Range) e a interface React. O acesso é só pela rede privada do Tailscale, sem login e sem nada exposto à internet pública. A pasta de cursos é aberta somente para leitura: o app nunca altera os seus arquivos.
+Aplicação web pessoal que transforma uma pasta local de cursos em uma plataforma de estudos: biblioteca, módulos e aulas ordenados, material de apoio ao lado do vídeo e progresso salvo. Um processo Node serve a API, o streaming de vídeo (HTTP Range) e a interface React. O acesso é só pela rede privada do Tailscale, sem login e sem nada exposto à internet pública. A pasta de cursos é aberta somente para leitura: o app nunca altera os seus arquivos.
 
 Especificação: `docs/superpowers/specs/2026-12-09-plataforma-estudos-design.md`. Proposta de design da interface: `docs/design/2026-12-09-proposta-ux-ui.md`.
 
 ## Para que serve
 
-**O problema.** Quem estuda com cursos em vídeo guardados no computador (aulas em `.mp4`, PDFs de apoio, áudios, decks do Anki) acaba navegando por dezenas de pastas soltas. Fica difícil saber onde parou, qual é a próxima aula, quanto já foi concluído, e o material de apoio mora longe do vídeo a que se refere. No celular, fora de casa, é pior ainda.
+**O problema.** Cursos guardados no computador (vídeo-aulas e materiais de apoio) costumam ficar espalhados em pastas soltas. Fica difícil saber onde você parou, qual é a próxima aula, quanto falta para terminar, e o material de apoio mora longe da aula a que se refere. No celular, fora de casa, é pior ainda.
 
 **A ideia.** Transformar essa pasta numa pequena "área de membros" pessoal, no estilo das plataformas de curso: biblioteca de cursos, módulos e aulas na ordem certa, tela de aula com o vídeo e os materiais ao lado, progresso salvo automaticamente e um botão "Continuar" que leva à aula em que você parou. Tudo isso **direto sobre os arquivos que você já tem**: sem enviar nada para a nuvem, sem custo de armazenamento e sem cadastrar aulas à mão.
 
 **Casos de uso**
 
-- Continuar de onde parou, no PC ou no celular, com o mesmo progresso nos dois.
-- Estudar fora de casa, pelo celular, acessando o seu próprio computador por uma rede privada (Tailscale), sem expor nada à internet.
-- Ter, na própria aula, o PDF, o áudio e o deck de Anki do módulo, sem procurar em pastas.
-- Acompanhar quanto falta de um curso (porcentagem, aulas e tempo restante) e achar um material buscando pelo nome.
-- Estudar um idioma com recursos de apoio: velocidade de reprodução (inclusive 0,75x), voltar 5 s e avançar 10 s, e próxima aula automática.
+- **Continuar de onde parou**, no computador ou no celular, com o mesmo progresso nos dois.
+- **Estudar de qualquer lugar**, pelo celular, acessando o seu próprio computador por uma rede privada, sem expor nada à internet.
+- **Ter o material de apoio junto da aula**, sem procurar em pastas.
+- **Acompanhar o andamento** de cada curso: porcentagem concluída, aulas feitas e tempo restante.
+- **Encontrar conteúdo** buscando aulas e materiais pelo nome.
+- **Reunir vários cursos** numa única biblioteca, cada um com o seu progresso.
+- **Estudar no seu ritmo**, com controle de velocidade, avançar e voltar alguns segundos e passagem automática para a próxima aula.
 
 **Para quem é.** Para uma pessoa que tem cursos em arquivos no próprio computador, que usa só para si e que se sente à vontade para rodar alguns comandos no terminal.
 
@@ -26,24 +28,24 @@ Especificação: `docs/superpowers/specs/2026-12-09-plataforma-estudos-design.md
 - Não fornece, baixa nem distribui cursos. Ele só organiza e toca arquivos que você já possui. Use apenas conteúdo que você tem o direito de usar.
 - Não converte vídeos (eles precisam tocar no navegador, por exemplo H.264 com áudio AAC) e não altera a sua pasta: ela é aberta somente para leitura.
 
-**Exemplo de pasta que ele entende.** Cada subpasta direta da pasta configurada vira um curso. Dentro dela, qualquer organização em módulos funciona; os nomes abaixo são inventados:
+**Exemplo de pasta que ele entende.** Cada subpasta direta da pasta configurada vira um curso. Dentro dela, módulos e aulas podem seguir a organização que você já usa; os nomes abaixo são inventados:
 
 ```
 Cursos/
 ├── Curso de Exemplo/
 │   ├── Módulo 01/
-│   │   ├── M01V01 - Introdução.mp4
-│   │   ├── M01V02 - Primeira aula.mp4
-│   │   └── Materiais do Módulo 01/
-│   │       ├── M01V02 Roteiro.pdf
-│   │       └── Baralho do módulo.apkg
+│   │   ├── Aula 01 - Introdução.mp4
+│   │   ├── Aula 02 - Primeiros passos.mp4
+│   │   ├── Aula 02 - Primeiros passos.pdf
+│   │   └── Materiais/
+│   │       └── Exercícios.pdf
 │   └── Módulo 02/
 │       └── ...
 └── Outro Curso/
     └── ...
 ```
 
-Os vídeos viram aulas, na ordem numérica dos nomes. Os PDFs e outros arquivos são ligados à aula (pelo código no nome, como `M01V02`, ou pelo nome igual) ou ao módulo (quando estão numa pasta "Materiais"). Nenhum arquivo some: o que não casa vai para os materiais do módulo.
+Os vídeos viram aulas, na ordem numérica dos nomes. Os demais arquivos são ligados à aula (pelo nome igual ou por um código em comum) ou ao módulo (quando estão numa pasta de materiais). Nenhum arquivo some: o que não casa vai para os materiais do módulo.
 
 ## Segurança
 
@@ -58,7 +60,7 @@ O app foi desenhado para **uso pessoal numa rede privada**, e por isso não tem 
 ## Como funciona
 
 1. Você aponta o app para uma pasta que contém **uma subpasta por curso**.
-2. Ele varre a pasta, monta módulos e aulas na ordem certa e liga PDFs, áudios e decks aos módulos, sem cadastro manual.
+2. Ele varre a pasta, monta módulos e aulas na ordem certa e liga os materiais de apoio (PDFs, áudios e outros arquivos) às aulas e aos módulos, sem cadastro manual.
 3. O progresso (aulas concluídas e ponto do vídeo) fica num arquivo SQLite local, o mesmo no PC e no celular.
 4. No celular, você acessa o app pelo Tailscale (veja [Acesso pelo celular](#acesso-pelo-celular-tailscale)).
 
