@@ -32,6 +32,16 @@ describe('pendingProgress', () => {
     expect(lerPendente(7)).toEqual(p(230, 20));
   });
 
+  it('listarPendentes apaga chaves pendentes inválidas ou ilegíveis, sem lançar', () => {
+    salvarPendente(1, p(10));
+    localStorage.setItem('estudos.pendente.2', '{não é json');
+    localStorage.setItem('estudos.pendente.3', JSON.stringify({ positionSec: -1, durationSec: 600, atualizadoEm: 1 }));
+    localStorage.setItem('estudos.pendente.abc', JSON.stringify(p(5)));
+    localStorage.setItem('estudos.outra', 'fica');
+    expect(listarPendentes()).toEqual([{ lessonId: 1, ...p(10) }]);
+    expect(Object.keys(localStorage).sort()).toEqual(['estudos.outra', 'estudos.pendente.1']);
+  });
+
   it('apagar remove a chave', () => {
     salvarPendente(7, p(42));
     apagarPendente(7);

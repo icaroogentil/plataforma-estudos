@@ -83,10 +83,15 @@ export function listarPendentes(storage: Storage | null = padrao()): (Pendente &
   const ids = new Set<number>(memoria.get(storage)?.keys());
   try {
     if (storage) {
+      const lixo: string[] = [];
       for (let i = 0; i < storage.length; i += 1) {
         const k = storage.key(i);
-        if (k?.startsWith(CHAVE) && /^\d+$/.test(k.slice(CHAVE.length))) ids.add(Number(k.slice(CHAVE.length)));
+        if (!k?.startsWith(CHAVE)) continue;
+        const sufixo = k.slice(CHAVE.length);
+        if (/^\d+$/.test(sufixo) && lerPendente(Number(sufixo), storage)) ids.add(Number(sufixo));
+        else lixo.push(k); // chave com id inválido ou conteúdo ilegível: nunca será enviada
       }
+      for (const k of lixo) storage.removeItem(k);
     }
   } catch {
     // storage inacessível: só a reserva em memória
