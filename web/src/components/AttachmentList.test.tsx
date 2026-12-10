@@ -68,6 +68,32 @@ describe('AttachmentList', () => {
     expect(screen.queryByRole('button', { name: /Ouvir/ })).toBeNull();
   });
 
+  it('o botão do áudio permanece (o foco não se perde) e fecha o player', () => {
+    render(<AttachmentList title="Anexos" attachments={[mp3]} />);
+    const ouvir = screen.getByRole('button', { name: /Ouvir.*Faixa\.mp3/ });
+    ouvir.focus();
+    fireEvent.click(ouvir);
+    expect(ouvir).toBeInTheDocument();
+    expect(ouvir).toHaveFocus();
+    expect(ouvir).toHaveAccessibleName(/Fechar.*Faixa\.mp3/);
+    fireEvent.click(ouvir);
+    expect(document.querySelector('audio')).toBeNull();
+    expect(ouvir).toHaveAccessibleName(/Ouvir.*Faixa\.mp3/);
+  });
+
+  it('listas colapsáveis com o mesmo título não repetem ids', () => {
+    const quatro = [pdf, deck, zip, { id: 9, name: 'Extra.pdf', kind: 'pdf' as const, size: 1 }];
+    const { container } = render(
+      <>
+        <AttachmentList title="Materiais do módulo" attachments={quatro} collapsible />
+        <AttachmentList title="Materiais do módulo" attachments={quatro} collapsible />
+      </>,
+    );
+    const ids = Array.from(container.querySelectorAll('[id]')).map((e) => e.id);
+    expect(ids.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
   it('muitos áudios não montam nenhum player até o toque', () => {
     const many = Array.from({ length: 12 }, (_, i) => ({ id: 100 + i, name: `a${i}.mp3`, kind: 'audio' as const, size: 1 }));
     render(<AttachmentList title="Anexos" attachments={many} />);

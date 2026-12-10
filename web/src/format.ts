@@ -7,6 +7,7 @@ export function formatDuration(totalSec: number): string {
   return `${h > 0 ? `${h}:` : ''}${mm}:${String(sec).padStart(2, '0')}`;
 }
 
+/** Tamanho em pt-BR ("1,5 MB"). */
 export function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   const units = ['KB', 'MB', 'GB'];
@@ -16,7 +17,9 @@ export function formatSize(bytes: number): string {
     v /= 1024;
     i += 1;
   }
-  return `${v.toFixed(v >= 100 ? 0 : 1)} ${units[i]}`;
+  const digitos = v >= 100 ? 0 : 1;
+  const numero = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: digitos, maximumFractionDigits: digitos }).format(v);
+  return `${numero} ${units[i]}`;
 }
 
 function inicioDoDia(ts: number): Date {

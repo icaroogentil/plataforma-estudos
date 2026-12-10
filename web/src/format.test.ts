@@ -12,9 +12,11 @@ describe('formatDuration', () => {
 describe('formatSize', () => {
   it('formata bytes, KB, MB e GB', () => {
     expect(formatSize(512)).toBe('512 B');
-    expect(formatSize(1536)).toBe('1.5 KB');
-    expect(formatSize(5 * 1024 * 1024)).toBe('5.0 MB');
-    expect(formatSize(3 * 1024 * 1024 * 1024)).toBe('3.0 GB');
+    expect(formatSize(1536)).toBe('1,5 KB');
+    expect(formatSize(5 * 1024 * 1024)).toBe('5,0 MB');
+    expect(formatSize(3 * 1024 * 1024 * 1024)).toBe('3,0 GB');
+    expect(formatSize(150 * 1024)).toBe('150 KB');
+    expect(formatSize(1024 * 1024 * 1.25)).toBe('1,3 MB');
   });
 });
 

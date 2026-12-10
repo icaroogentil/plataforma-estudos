@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import type { TreeAttachmentDto } from '../../../shared/dto';
 import { installExclusiveMedia } from '../exclusiveMedia';
 import { formatSize } from '../format';
@@ -50,9 +50,10 @@ function Row({ a, highlight }: { a: TreeAttachmentDto; highlight?: string }) {
       </a>
     );
   } else if (sub === 'audio') {
-    action = playing ? null : (
-      <button type="button" className="att-action" onClick={() => setPlaying(true)}>
-        <Icon name="play" size={16} /> Ouvir
+    // O botão permanece (o foco não vai para o <body>): alterna entre Ouvir e Fechar.
+    action = (
+      <button type="button" className="att-action" onClick={() => setPlaying((p) => !p)}>
+        <Icon name={playing ? 'x' : 'play'} size={16} /> {playing ? 'Fechar' : 'Ouvir'}
         <span className="visually-hidden"> {a.name}</span>
       </button>
     );
@@ -88,13 +89,14 @@ function Row({ a, highlight }: { a: TreeAttachmentDto; highlight?: string }) {
 }
 
 export function AttachmentList({ attachments, title, collapsible = false, highlight }: Props) {
+  const bodyId = useId();
   const [open, setOpen] = useState(() => !(collapsible && startsCollapsed(attachments.length)));
   const hasAudio = attachments.some((a) => a.kind === 'audio');
   useEffect(() => (hasAudio ? installExclusiveMedia() : undefined), [hasAudio]);
 
   if (attachments.length === 0) return null;
   const canToggle = collapsible && attachments.length > LIMITE_RECOLHER;
-  const bodyId = `att-body-${title.replace(/\W+/g, '-').toLowerCase()}`;
+  
   const label = `${title} (${attachments.length})`;
 
   return (
