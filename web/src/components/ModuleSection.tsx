@@ -1,5 +1,5 @@
 import type { TreeGroupDto } from '../../../shared/dto';
-import { groupStats } from '../courseTree';
+import { groupStats, type TreeIndex } from '../courseTree';
 import { formatRestante } from '../format';
 import { AttachmentList } from './AttachmentList';
 import { Badge } from './Badge';
@@ -14,17 +14,22 @@ interface ModuleSectionProps {
   /** Aula para continuar (destacada). */
   currentLessonId?: number;
   depth?: number;
+  /** Termo da busca, repassado às linhas de aula. */
+  highlight?: string;
+  /** Índice da árvore COMPLETA: com a árvore filtrada, números e contagens continuam os do original. */
+  index?: TreeIndex;
 }
 
 /** Módulo (ou submódulo) recolhível. As linhas só são montadas quando aberto. */
-export function ModuleSection({ group, isOpen, onToggle, currentLessonId, depth = 0 }: ModuleSectionProps) {
+export function ModuleSection({ group, isOpen, onToggle, currentLessonId, depth = 0, highlight, index }: ModuleSectionProps) {
   const open = isOpen(group.id);
   const onlyFiles = group.kind === 'so_anexos';
-  const stats = groupStats(group);
+  const full = index?.groups.get(group.id) ?? group;
+  const stats = groupStats(full);
   const percent = stats.available > 0 ? (stats.completed * 100) / stats.available : 0;
   const done = stats.available > 0 && stats.completed === stats.available;
   const bodyId = `m-body-${group.id}`;
-  const files = group.attachments.length;
+  const files = full.attachments.length;
 
   let time: string | null = null;
   if (!onlyFiles && !done && stats.remainingSec > 0 && !stats.unknownDuration)
@@ -81,7 +86,13 @@ export function ModuleSection({ group, isOpen, onToggle, currentLessonId, depth 
           {group.lessons.length > 0 ? (
             <ul className="lesson-list">
               {group.lessons.map((l, i) => (
-                <LessonRow key={l.id} lesson={l} number={i + 1} current={l.id === currentLessonId} />
+                <LessonRow
+                  key={l.id}
+                  lesson={l}
+                  number={index?.numbers.get(l.id) ?? i + 1}
+                  current={l.id === currentLessonId}
+                  highlight={highlight}
+                />
               ))}
             </ul>
           ) : null}
@@ -93,6 +104,8 @@ export function ModuleSection({ group, isOpen, onToggle, currentLessonId, depth 
               onToggle={onToggle}
               currentLessonId={currentLessonId}
               depth={depth + 1}
+              highlight={highlight}
+              index={index}
             />
           ))}
           <AttachmentList attachments={group.attachments} title={onlyFiles ? 'Materiais' : 'Materiais do módulo'} />

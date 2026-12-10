@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import type { TreeLessonDto } from '../../../shared/dto';
 import { durationIso, durationSpoken, formatDuration } from '../format';
+import { Highlight } from './Highlight';
 import { Icon, type IconName } from './Icon';
 import { ProgressBar } from './ProgressBar';
 
@@ -10,6 +11,8 @@ interface LessonRowProps {
   number: number;
   /** Aula para continuar o curso. */
   current?: boolean;
+  /** Termo da busca: aparece em <mark> no título. */
+  highlight?: string;
 }
 
 function resumePercent(l: TreeLessonDto): number | null {
@@ -26,7 +29,7 @@ function stateOf(l: TreeLessonDto, pct: number | null): { icon: IconName; text: 
 }
 
 /** Linha de aula na tela do curso: a linha inteira é um link. */
-export function LessonRow({ lesson, number, current = false }: LessonRowProps) {
+export function LessonRow({ lesson, number, current = false, highlight }: LessonRowProps) {
   const pct = resumePercent(lesson);
   const st = stateOf(lesson, pct);
   const icon: IconName = current && st.kind === 'todo' ? 'play' : st.icon;
@@ -41,7 +44,7 @@ export function LessonRow({ lesson, number, current = false }: LessonRowProps) {
         <span className="lesson-row-main">
           <span className="lesson-row-title">
             {st.text ? <span className="visually-hidden">{st.text}</span> : null}
-            {lesson.title}
+            <Highlight text={lesson.title} query={highlight} />
           </span>
           {current || lesson.missing || pct !== null ? (
             <span className="lesson-row-meta">

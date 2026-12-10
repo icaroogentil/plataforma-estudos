@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CourseTreeDto, LibraryCourseDto, TreeLessonDto } from '../../../shared/dto';
 import { mockFetch, renderRoute } from '../test-utils';
@@ -246,5 +246,167 @@ describe('CoursePage: estados', () => {
     expect(await screen.findByText(/não tem aulas/i)).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Continuar|Começar/ })).toBeNull();
     expect(screen.getByRole('button', { name: /Apostilas/ })).toBeInTheDocument();
+  });
+});
+
+describe('CoursePage: buscar e filtrar', () => {
+  /** A: Introdução (feita) e Gramática avançada + anexo; B (aula atual): Vocabulário, Pronúncia. */
+  function cursoBusca(): CourseTreeDto {
+    const c = curso(
+      {},
+      {
+        a: [
+          lesson(1, { title: 'Introdução ao curso', completed: true }),
+          lesson(2, { title: 'Gramática avançada' }),
+        ],
+        b: [lesson(3, { title: 'Vocabulário essencial' }), lesson(4, { title: 'Pronúncia e ritmo' })],
+      },
+    );
+    c.root.groups[0].attachments = [{ id: 60, name: 'Apostila Avançada.pdf', kind: 'pdf', size: 1000 }];
+    return c;
+  }
+  const campo = () => screen.getByRole('searchbox', { name: 'Buscar neste curso' });
+  const regiao = () => document.querySelector('.course-toolbar-live') as HTMLElement;
+  async function buscar(texto: string) {
+    fireEvent.change(campo(), { target: { value: texto } });
+    await waitFor(() => expect(regiao()).not.toHaveTextContent(/^$/));
+  }
+  const linhas = (re: RegExp) => screen.queryAllByRole('link').filter((a) => a.classList.contains('lesson-row') && re.test(a.textContent ?? ''));
+  const modulo = (n: string) => screen.queryByRole('button', { name: new RegExp(n) });
+
+  it('filtra pelo título da aula, sem acento e sem maiúsculas, e destaca com <mark>', async () => {
+    abrir(cursoBusca(), biblioteca(3));
+    await screen.findByRole('searchbox', { name: 'Buscar neste curso' });
+    await buscar('GRAMATICA');
+    const link = screen.getByRole('link', { name: /Gramática avançada/ });
+    expect(Array.from(link.querySelectorAll('mark')).map((m) => m.textContent)).toEqual(['Gramática']);
+    expect(linhas(/Vocabulário/)).toHaveLength(0);
+    expect(modulo('Módulo B')).toBeNull();
+    expect(regiao()).toHaveTextContent('1 resultado');
+  });
+
+  it('acha anexo pelo nome (com acento) e abre o módulo que estava recolhido', async () => {
+    abrir(cursoBusca(), biblioteca(3));
+    await screen.findByRole('searchbox', { name: 'Buscar neste curso' });
+    expect(modulo('Módulo A')).toHaveAttribute('aria-expanded', 'false');
+    await buscar('avancada');
+    expect(modulo('Módulo A')).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('link', { name: /Apostila Avançada\.pdf/ })).toHaveAttribute('href', '/files/60');
+    // título "Gramática avançada" também casa: 2 resultados
+    expect(regiao()).toHaveTextContent('2 resultados');
+  });
+
+  it('módulos abrem durante a busca sem tocar no salvo; ao limpar volta ao estado anterior', async () => {
+    abrir(cursoBusca(), biblioteca(3));
+    await screen.findByRole('searchbox', { name: 'Buscar neste curso' });
+    expect(modulo('Módulo A')).toHaveAttribute('aria-expanded', 'false');
+    await buscar('v'); // casa em A (Gramática avançada) e em B (Vocabulário)
+    expect(modulo('Módulo A')).toHaveAttribute('aria-expanded', 'true');
+    expect(modulo('Módulo B')).toHaveAttribute('aria-expanded', 'true');
+    expect(localStorage.getItem('estudos.abertos.5')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Limpar busca' }));
+    expect(modulo('Módulo A')).toHaveAttribute('aria-expanded', 'false');
+    expect(modulo('Módulo B')).toHaveAttribute('aria-expanded', 'true');
+    expect(localStorage.getItem('estudos.abertos.5')).toBeNull();
+  });
+
+  it('recolher um módulo durante a busca vale só para a busca e não é salvo', async () => {
+    abrir(cursoBusca(), biblioteca(3));
+    await screen.findByRole('searchbox', { name: 'Buscar neste curso' });
+    await buscar('v');
+    fireEvent.click(modulo('Módulo A') as HTMLElement);
+    expect(modulo('Módulo A')).toHaveAttribute('aria-expanded', 'false');
+    expect(localStorage.getItem('estudos.abertos.5')).toBeNull();
+    fireEvent.keyDown(campo(), { key: 'Escape' });
+    expect(modulo('Módulo A')).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('o cabeçalho continua calculado sobre a árvore completa, e Continuar não muda', async () => {
+    abrir(cursoBusca(), biblioteca(3));
+    await screen.findByRole('searchbox', { name: 'Buscar neste curso' });
+    await buscar('ritmo');
+    expect(screen.getByText('25% · 1 de 4 aulas')).toBeInTheDocument();
+    expect(screen.getByText('Faltam 1 h 30 min')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Continuar/ })).toHaveAttribute('href', '/aula/3');
+  });
+
+  it('Esc no campo limpa a busca e a lista completa volta', async () => {
+    abrir(cursoBusca(), biblioteca(3));
+    await screen.findByRole('searchbox', { name: 'Buscar neste curso' });
+    await buscar('ritmo');
+    expect(linhas(/Vocabulário/)).toHaveLength(0);
+    fireEvent.keyDown(campo(), { key: 'Escape' });
+    expect(campo()).toHaveValue('');
+    await waitFor(() => expect(linhas(/Vocabulário/)).toHaveLength(1));
+    expect(regiao()).toHaveTextContent('');
+  });
+
+  it('nenhum resultado: mensagem com o termo, aviso na região viva e "Limpar filtros"', async () => {
+    abrir(cursoBusca(), biblioteca(3));
+    await screen.findByRole('searchbox', { name: 'Buscar neste curso' });
+    await buscar('zzz');
+    expect(regiao()).toHaveTextContent('Nenhum resultado para “zzz”');
+    expect(screen.getByText(/Nenhum resultado/, { selector: '.course-empty *, .course-empty' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Módulo/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Limpar filtros' }));
+    expect(campo()).toHaveValue('');
+    expect(await screen.findByRole('button', { name: /Módulo B/ })).toBeInTheDocument();
+  });
+
+  it('"Ocultar concluídas" esconde as concluídas, persiste por curso e sobrevive a recarregar', async () => {
+    const view = abrir(cursoBusca(), biblioteca(3));
+    await screen.findByRole('searchbox', { name: 'Buscar neste curso' });
+    fireEvent.click(modulo('Módulo A') as HTMLElement);
+    expect(screen.getByRole('link', { name: /Introdução ao curso/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: 'Ocultar concluídas' }));
+    expect(screen.queryByRole('link', { name: /Introdução ao curso/ })).toBeNull();
+    expect(screen.getByRole('link', { name: /Gramática/ })).toBeInTheDocument();
+    expect(localStorage.getItem('estudos.ocultarConcluidas.5')).toBe('true');
+    // sem texto, nada de contagem de resultados
+    expect(regiao()).toHaveTextContent('');
+    view.unmount();
+
+    abrir(cursoBusca(), biblioteca(3));
+    expect(await screen.findByRole('switch', { name: 'Ocultar concluídas' })).toBeChecked();
+    expect(screen.queryByRole('link', { name: /Introdução ao curso/ })).toBeNull();
+  });
+
+  it('tudo concluído com "Ocultar concluídas": estado vazio com "Limpar filtros" que desliga o filtro', async () => {
+    localStorage.setItem('estudos.ocultarConcluidas.5', 'true');
+    const c = curso({ percent: 100, completedLessons: 4 }, { a: [lesson(1, { completed: true })], b: [lesson(3, { completed: true })] });
+    abrir(c, biblioteca(null));
+    fireEvent.click(await screen.findByRole('button', { name: 'Limpar filtros' }));
+    expect(screen.getByRole('switch', { name: 'Ocultar concluídas' })).not.toBeChecked();
+    expect(localStorage.getItem('estudos.ocultarConcluidas.5')).toBe('false');
+    expect(screen.getByRole('button', { name: /Módulo A/ })).toBeInTheDocument();
+  });
+
+  it('Expandir tudo abre todos os módulos e salva; Recolher tudo fecha e salva', async () => {
+    abrir(cursoBusca(), biblioteca(3));
+    await screen.findByRole('searchbox', { name: 'Buscar neste curso' });
+    fireEvent.click(screen.getByRole('button', { name: 'Expandir tudo' }));
+    expect(modulo('Módulo A')).toHaveAttribute('aria-expanded', 'true');
+    expect(JSON.parse(localStorage.getItem('estudos.abertos.5') as string).sort()).toEqual([2, 3]);
+    fireEvent.click(screen.getByRole('button', { name: 'Recolher tudo' }));
+    expect(modulo('Módulo A')).toHaveAttribute('aria-expanded', 'false');
+    expect(modulo('Módulo B')).toHaveAttribute('aria-expanded', 'false');
+    expect(JSON.parse(localStorage.getItem('estudos.abertos.5') as string)).toEqual([]);
+  });
+
+  it('Expandir tudo inclui submódulos', async () => {
+    const c = cursoBusca();
+    c.root.groups[1].groups = [{ id: 7, name: 'Sub B1', kind: 'normal', lessons: [lesson(8, { title: 'Aula do sub' })], attachments: [], groups: [] }];
+    abrir(c, biblioteca(3));
+    await screen.findByRole('searchbox', { name: 'Buscar neste curso' });
+    fireEvent.click(screen.getByRole('button', { name: 'Expandir tudo' }));
+    expect(JSON.parse(localStorage.getItem('estudos.abertos.5') as string).sort()).toEqual([2, 3, 7]);
+    expect(screen.getByRole('link', { name: /Aula do sub/ })).toBeInTheDocument();
+  });
+
+  it('número da aula continua o da posição no módulo, mesmo filtrada', async () => {
+    abrir(cursoBusca(), biblioteca(3));
+    await screen.findByRole('searchbox', { name: 'Buscar neste curso' });
+    await buscar('ritmo');
+    expect(screen.getByRole('link', { name: /Pronúncia/ })).toHaveTextContent(/^2/);
   });
 });

@@ -7,12 +7,14 @@ import {
   lerAbertos,
   lerAutoProxima,
   lerMudo,
+  lerOcultarConcluidas,
   lerTema,
   lerVelocidade,
   lerVolume,
   salvarAbertos,
   salvarAutoProxima,
   salvarMudo,
+  salvarOcultarConcluidas,
   salvarTema,
   salvarVelocidade,
   salvarVolume,
@@ -180,5 +182,40 @@ describe('prefs: próxima aula automática', () => {
     expect(lerAutoProxima()).toBe(true);
     expect(lerAutoProxima(quebrado)).toBe(true);
     expect(() => salvarAutoProxima(false, quebrado)).not.toThrow();
+  });
+});
+
+describe('prefs: ocultar concluídas por curso', () => {
+  it('o padrão é desligado', () => {
+    expect(lerOcultarConcluidas(5)).toBe(false);
+  });
+
+  it('grava e lê na chave estudos.ocultarConcluidas.<cursoId>, separada por curso', () => {
+    salvarOcultarConcluidas(5, true);
+    expect(localStorage.getItem('estudos.ocultarConcluidas.5')).toBe('true');
+    expect(lerOcultarConcluidas(5)).toBe(true);
+    expect(lerOcultarConcluidas(6)).toBe(false);
+    salvarOcultarConcluidas(5, false);
+    expect(lerOcultarConcluidas(5)).toBe(false);
+  });
+
+  it('valor inválido volta ao padrão', () => {
+    for (const ruim of ['', 'sim', '1', 'null']) {
+      localStorage.setItem('estudos.ocultarConcluidas.5', ruim);
+      expect(lerOcultarConcluidas(5)).toBe(false);
+    }
+  });
+
+  it('id de curso que não é inteiro seguro não lê nem grava (chave segura)', () => {
+    for (const ruim of [Number.NaN, 1.5, -1, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+      salvarOcultarConcluidas(ruim, true);
+      expect(lerOcultarConcluidas(ruim)).toBe(false);
+    }
+    expect(localStorage.length).toBe(0);
+  });
+
+  it('storage que lança erro não quebra', () => {
+    expect(lerOcultarConcluidas(5, quebrado)).toBe(false);
+    expect(() => salvarOcultarConcluidas(5, true, quebrado)).not.toThrow();
   });
 });

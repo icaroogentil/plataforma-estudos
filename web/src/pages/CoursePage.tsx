@@ -14,10 +14,11 @@ import { ProgressBar } from '../components/ProgressBar';
 import { SegmentedProgress } from '../components/SegmentedProgress';
 import { Skeleton } from '../components/Skeleton';
 import { AttachmentList } from '../components/AttachmentList';
-import { findLesson, groupStats, lessonPosition, moduleSegments, remainingSec } from '../courseTree';
+import { countResults, filterTree, findLesson, groupStats, indexTree, lessonPosition, moduleSegments, remainingSec } from '../courseTree';
 import { formatRestante } from '../format';
 import { usePageTitle } from '../hooks/usePageTitle';
-import { lerAbertos, salvarAbertos } from '../prefs';
+import { CourseToolbar } from '../components/CourseToolbar';
+import { lerAbertos, lerOcultarConcluidas, salvarAbertos, salvarOcultarConcluidas } from '../prefs';
 
 /** Mais módulos que isso: o mapa vira só a barra contínua (segmentos viram ruído). */
 const MAX_SEGMENTOS = 30;
@@ -68,6 +69,10 @@ function groupPath(root: TreeGroupDto, id: number): number[] {
   return walk(root, []) ?? [];
 }
 
+function allGroupIds(g: TreeGroupDto): number[] {
+  return g.groups.flatMap((sub) => [sub.id, ...allGroupIds(sub)]);
+}
+
 function CourseView({ course }: { course: CourseTreeDto }) {
   const library = useQuery({ queryKey: ['library'], queryFn: api.library });
   const { hash } = useLocation();
@@ -95,12 +100,47 @@ function CourseView({ course }: { course: CourseTreeDto }) {
     () => (hashId !== null && !viuToggle ? [...new Set([...base, ...groupPath(root, hashId)])] : base),
     [base, hashId, viuToggle, root],
   );
-  const aberto = (id: number) => abertos.includes(id);
+
+  // Busca e filtros: só a lista é filtrada; cabeçalho, Continuar e mapa usam a árvore completa.
+  const [texto, setTexto] = useState('');
+  const [ocultarConcluidas, setOcultarConcluidas] = useState(() => lerOcultarConcluidas(course.id));
+  const buscando = texto.trim() !== '';
+  const filtrando = buscando || ocultarConcluidas;
+  const visible = useMemo(() => filterTree(root, { texto, ocultarConcluidas }), [root, texto, ocultarConcluidas]);
+  const index = useMemo(() => indexTree(root), [root]);
+  const resultados = useMemo(() => (buscando ? countResults(visible) : null), [buscando, visible]);
+  const vazio = filtrando && countResults(visible) === 0;
+  const termo = buscando ? texto.trim() : undefined;
+
+  // Durante a busca todos os módulos com resultado ficam abertos; fechar um vale só para a busca.
+  const [fechadosNaBusca, setFechadosNaBusca] = useState<number[]>([]);
+  const mudarTexto = (t: string) => {
+    setTexto(t);
+    setFechadosNaBusca([]);
+  };
+  const aberto = (id: number) => (buscando ? !fechadosNaBusca.includes(id) : abertos.includes(id));
   const alternar = (id: number) => {
+    if (buscando) {
+      setFechadosNaBusca((f) => (f.includes(id) ? f.filter((x) => x !== id) : [...f, id]));
+      return;
+    }
     const next = abertos.includes(id) ? abertos.filter((x) => x !== id) : [...abertos, id];
     setSalvo(next);
     setViuToggle(true);
     salvarAbertos(course.id, next);
+  };
+  const definirAbertos = (ids: number[]) => {
+    setSalvo(ids);
+    setViuToggle(true);
+    salvarAbertos(course.id, ids);
+  };
+  const mudarOcultar = (ligado: boolean) => {
+    setOcultarConcluidas(ligado);
+    salvarOcultarConcluidas(course.id, ligado);
+  };
+  const limparFiltros = () => {
+    mudarTexto('');
+    mudarOcultar(false);
   };
 
   // Âncora: rola até o módulo depois que ele está no DOM.
@@ -183,19 +223,57 @@ function CourseView({ course }: { course: CourseTreeDto }) {
           <Skeleton height={44} />
         </div>
       ) : (
-        <div className="course-list">
-          {root.lessons.length > 0 ? (
-            <ul className="lesson-list">
-              {root.lessons.map((l, i) => (
-                <LessonRow key={l.id} lesson={l} number={i + 1} current={l.id === currentId} />
+        <>
+          <CourseToolbar
+            texto={texto}
+            onTexto={mudarTexto}
+            resultados={resultados}
+            ocultarConcluidas={ocultarConcluidas}
+            onOcultarConcluidas={mudarOcultar}
+            onExpandirTudo={() => definirAbertos(allGroupIds(root))}
+            onRecolherTudo={() => definirAbertos([])}
+          />
+          {vazio ? (
+            <div className="course-empty">
+              <p>
+                {buscando
+                  ? `Nenhum resultado para “${texto.trim()}”.`
+                  : 'Todas as aulas deste curso estão concluídas e ocultas.'}
+              </p>
+              <button type="button" className={buttonClassName({ variant: 'secondary' })} onClick={limparFiltros}>
+                Limpar filtros
+              </button>
+            </div>
+          ) : (
+            <div className="course-list">
+              {visible.lessons.length > 0 ? (
+                <ul className="lesson-list">
+                  {visible.lessons.map((l, i) => (
+                    <LessonRow
+                      key={l.id}
+                      lesson={l}
+                      number={index.numbers.get(l.id) ?? i + 1}
+                      current={l.id === currentId}
+                      highlight={termo}
+                    />
+                  ))}
+                </ul>
+              ) : null}
+              <AttachmentList attachments={visible.attachments} title="Materiais do curso" />
+              {visible.groups.map((g) => (
+                <ModuleSection
+                  key={g.id}
+                  group={g}
+                  isOpen={aberto}
+                  onToggle={alternar}
+                  currentLessonId={currentId}
+                  highlight={termo}
+                  index={index}
+                />
               ))}
-            </ul>
-          ) : null}
-          <AttachmentList attachments={root.attachments} title="Materiais do curso" />
-          {root.groups.map((g) => (
-            <ModuleSection key={g.id} group={g} isOpen={aberto} onToggle={alternar} currentLessonId={currentId} />
-          ))}
-        </div>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import type { TreeGroupDto, TreeLessonDto } from '../../../shared/dto';
+import { indexTree, filterTree, type TreeIndex } from '../courseTree';
 import { ModuleSection } from './ModuleSection';
 
 const lesson = (id: number, over: Partial<TreeLessonDto> = {}): TreeLessonDto => ({
@@ -27,7 +28,19 @@ const modulo: TreeGroupDto = {
   groups: [{ id: 4, name: 'Submódulo 01.1', kind: 'normal', lessons: [lesson(5)], attachments: [], groups: [] }],
 };
 
-function Harness({ group, inicial = [], current }: { group: TreeGroupDto; inicial?: number[]; current?: number }) {
+function Harness({
+  group,
+  inicial = [],
+  current,
+  highlight,
+  index,
+}: {
+  group: TreeGroupDto;
+  inicial?: number[];
+  current?: number;
+  highlight?: string;
+  index?: TreeIndex;
+}) {
   const [abertos, setAbertos] = useState<number[]>(inicial);
   return (
     <MemoryRouter>
@@ -36,6 +49,8 @@ function Harness({ group, inicial = [], current }: { group: TreeGroupDto; inicia
         isOpen={(id) => abertos.includes(id)}
         onToggle={(id) => setAbertos((a) => (a.includes(id) ? a.filter((x) => x !== id) : [...a, id]))}
         currentLessonId={current}
+        highlight={highlight}
+        index={index}
       />
     </MemoryRouter>
   );
@@ -121,5 +136,20 @@ describe('ModuleSection', () => {
     render(<Harness group={modulo} inicial={[2]} current={2} />);
     expect(screen.getByRole('link', { name: /Aula 2/ }).className).toMatch(/lesson-row-current/);
     expect(screen.getByRole('link', { name: /Aula 1/ }).className).not.toMatch(/lesson-row-current/);
+  });
+
+  it('com a árvore filtrada, números e contagens continuam os do módulo completo (index)', () => {
+    const raiz: TreeGroupDto = { id: 1, name: 'raiz', kind: 'normal', lessons: [], attachments: [], groups: [modulo] };
+    const filtrada = filterTree(raiz, { texto: 'Aula 2', ocultarConcluidas: false }).groups[0];
+    render(<Harness group={filtrada} inicial={[2]} index={indexTree(raiz)} />);
+    // sem o index seria "0 de 1 aulas"; a aula 2 continua sendo a 2ª do módulo
+    expect(screen.getByRole('button', { name: /Módulo 01/ })).toHaveTextContent('1 de 3 aulas');
+    expect(screen.getByRole('link', { name: /Aula 2/ })).toHaveTextContent(/^2/);
+  });
+
+  it('destaca o termo nos títulos das aulas dos módulos aninhados', () => {
+    render(<Harness group={modulo} inicial={[2, 4]} highlight="aula" />);
+    const marks = Array.from(document.querySelectorAll('mark')).map((m) => m.textContent);
+    expect(marks).toEqual(['Aula', 'Aula', 'Aula', 'Aula']);
   });
 });

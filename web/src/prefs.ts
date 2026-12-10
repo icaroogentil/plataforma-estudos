@@ -110,3 +110,22 @@ export function lerAutoProxima(storage: Armazenamento | null = padrao()): boolea
 export function salvarAutoProxima(ligada: boolean, storage: Armazenamento | null = padrao()): void {
   gravar('autoProxima', String(ligada), storage);
 }
+
+export const OCULTAR_CONCLUIDAS_PADRAO = false;
+
+/** A chave leva o id do curso: só inteiros seguros não negativos entram (nada de texto livre na chave). */
+function chaveOcultar(cursoId: number): string | null {
+  return Number.isSafeInteger(cursoId) && cursoId >= 0 ? `ocultarConcluidas.${cursoId}` : null;
+}
+
+/** "Ocultar concluídas" da lista do curso, por curso. */
+export function lerOcultarConcluidas(cursoId: number, storage: Armazenamento | null = padrao()): boolean {
+  const chave = chaveOcultar(cursoId);
+  const v = chave ? ler(chave, storage) : null;
+  return v === 'true' ? true : v === 'false' ? false : OCULTAR_CONCLUIDAS_PADRAO;
+}
+
+export function salvarOcultarConcluidas(cursoId: number, ocultar: boolean, storage: Armazenamento | null = padrao()): void {
+  const chave = chaveOcultar(cursoId);
+  if (chave) gravar(chave, String(ocultar), storage);
+}

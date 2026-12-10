@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TreeGroupDto, TreeLessonDto } from '../../shared/dto';
-import { afterLesson, filterTree, findLesson, groupStats, lessonPosition, moduleSegments, remainingSec, setLessonCompleted } from './courseTree';
+import { afterLesson, countResults, filterTree, indexTree, splitByQuery, findLesson, groupStats, lessonPosition, moduleSegments, remainingSec, setLessonCompleted } from './courseTree';
 
 let nextId = 1;
 const lesson = (title: string, o: Partial<TreeLessonDto> = {}): TreeLessonDto => ({
@@ -218,5 +218,68 @@ describe('afterLesson', () => {
   it('sem árvore: próxima sem título; sem próxima, pendentes desconhecidas', () => {
     expect(afterLesson(undefined, 1, 2)).toEqual({ kind: 'next', nextId: 2, title: null, durationSec: null, nextModule: null, endedModule: null });
     expect(afterLesson(undefined, 1, null)).toEqual({ kind: 'end', pending: null });
+  });
+});
+
+describe('splitByQuery', () => {
+  const join = (p: { text: string; match: boolean }[]) => p.map((x) => x.text).join('');
+  it('sem termo devolve um trecho só, não casado', () => {
+    expect(splitByQuery('Aula um', '  ')).toEqual([{ text: 'Aula um', match: false }]);
+  });
+  it('divide em trechos casados e não casados preservando o original', () => {
+    expect(splitByQuery('Present Perfect na prática', 'PERFECT')).toEqual([
+      { text: 'Present ', match: false },
+      { text: 'Perfect', match: true },
+      { text: ' na prática', match: false },
+    ]);
+  });
+  it('ignora acentos nos dois lados e mantém o acento do original', () => {
+    expect(splitByQuery('Subaula ação', 'acao')).toEqual([
+      { text: 'Subaula ', match: false },
+      { text: 'ação', match: true },
+    ]);
+    expect(splitByQuery('Acao', 'ação')).toEqual([{ text: 'Acao', match: true }]);
+  });
+  it('acento decomposto no original fica dentro do trecho casado', () => {
+    const decomposto = 'a\u0301gua clara';
+    const r = splitByQuery(decomposto, 'agua');
+    expect(r[0]).toEqual({ text: 'a\u0301gua', match: true });
+    expect(join(r)).toBe(decomposto);
+  });
+  it('marca todas as ocorrências', () => {
+    const r = splitByQuery('aba aba', 'ab');
+    expect(r.filter((x) => x.match).map((x) => x.text)).toEqual(['ab', 'ab']);
+    expect(join(r)).toBe('aba aba');
+  });
+  it('sem ocorrência, um trecho não casado; caracteres especiais não são regex', () => {
+    expect(splitByQuery('Aula (1)', 'xyz')).toEqual([{ text: 'Aula (1)', match: false }]);
+    expect(splitByQuery('Aula (1)', '(1)')).toEqual([
+      { text: 'Aula ', match: false },
+      { text: '(1)', match: true },
+    ]);
+  });
+  it('texto vazio devolve lista vazia de texto', () => {
+    expect(splitByQuery('', 'a')).toEqual([]);
+  });
+});
+
+describe('countResults', () => {
+  it('soma aulas e anexos de toda a árvore filtrada', () => {
+    const t = build();
+    expect(countResults(t.root)).toBe(8); // 6 aulas (r1, a1, a2, s1, s2, b1) + 2 anexos
+    const r = filterTree(t.root, { texto: 'aula', ocultarConcluidas: false });
+    expect(countResults(r)).toBe(4);
+  });
+});
+
+describe('indexTree', () => {
+  it('mapeia grupos por id e a posição 1-based de cada aula dentro do seu grupo', () => {
+    const t = build();
+    const idx = indexTree(t.root);
+    expect(idx.groups.get(t.m1.id)).toBe(t.m1);
+    expect(idx.groups.get(t.s.id)).toBe(t.s);
+    expect(idx.numbers.get(t.a2.id)).toBe(2);
+    expect(idx.numbers.get(t.s1.id)).toBe(1);
+    expect(idx.numbers.get(t.r1.id)).toBe(1);
   });
 });

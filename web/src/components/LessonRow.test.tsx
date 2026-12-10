@@ -16,11 +16,11 @@ const base: TreeLessonDto = {
   warnings: [],
 };
 
-function renderRow(over: Partial<TreeLessonDto> = {}, props: { current?: boolean; number?: number } = {}) {
+function renderRow(over: Partial<TreeLessonDto> = {}, props: { current?: boolean; number?: number; highlight?: string } = {}) {
   return render(
     <MemoryRouter>
       <ul>
-        <LessonRow lesson={{ ...base, ...over }} number={props.number ?? 3} current={props.current ?? false} />
+        <LessonRow lesson={{ ...base, ...over }} number={props.number ?? 3} current={props.current ?? false} highlight={props.highlight} />
       </ul>
     </MemoryRouter>,
   );
@@ -71,5 +71,17 @@ describe('LessonRow', () => {
   it('sem duração conhecida não mostra <time>', () => {
     renderRow({ durationSec: null });
     expect(document.querySelector('time')).toBeNull();
+  });
+
+  it('destaca o termo buscado com <mark>, sem acento e sem diferenciar maiúsculas, preservando o título', () => {
+    renderRow({ title: 'Introdução à Programação' }, { highlight: 'INTRODUCAO' });
+    const marks = document.querySelectorAll('mark');
+    expect(Array.from(marks).map((m) => m.textContent)).toEqual(['Introdução']);
+    expect(screen.getByRole('link')).toHaveTextContent('Introdução à Programação');
+  });
+
+  it('sem termo, não há <mark>', () => {
+    renderRow({ title: 'Introdução' }, { highlight: '' });
+    expect(document.querySelector('mark')).toBeNull();
   });
 });

@@ -216,3 +216,73 @@ export function afterLesson(root: TreeGroupDto | undefined, lessonId: number, ne
     endedModule: crossing ? (cur?.module?.name ?? null) : null,
   };
 }
+
+export interface TreeIndex {
+  /** Todos os grupos da árvore completa, por id (inclui a raiz). */
+  groups: Map<number, TreeGroupDto>;
+  /** Posição 1-based de cada aula dentro do seu grupo, na árvore completa. */
+  numbers: Map<number, number>;
+}
+
+/** Indexa a árvore completa: com a árvore filtrada, números e estatísticas continuam os do original. */
+export function indexTree(root: TreeGroupDto): TreeIndex {
+  const groups = new Map<number, TreeGroupDto>();
+  const numbers = new Map<number, number>();
+  const walk = (g: TreeGroupDto): void => {
+    groups.set(g.id, g);
+    g.lessons.forEach((l, i) => numbers.set(l.id, i + 1));
+    g.groups.forEach(walk);
+  };
+  walk(root);
+  return { groups, numbers };
+}
+
+/** Aulas + anexos presentes na árvore (a contagem de resultados da busca). */
+export function countResults(root: TreeGroupDto): number {
+  return root.lessons.length + root.attachments.length + root.groups.reduce((s, g) => s + countResults(g), 0);
+}
+
+export interface TextPart {
+  text: string;
+  match: boolean;
+}
+
+/**
+ * Divide `text` em trechos casados e não casados com `query`, sem acentos e sem maiúsculas.
+ * Os trechos preservam o texto original (acentos e caixa); juntos, reconstroem `text`.
+ */
+export function splitByQuery(text: string, query: string): TextPart[] {
+  if (text === '') return [];
+  const q = normalize(query.trim());
+  if (!q) return [{ text, match: false }];
+  // Normaliza por caractere para saber de qual trecho do original veio cada letra do texto normalizado.
+  let norm = '';
+  const origin: number[] = []; // índice, no original, de cada unidade de `norm`
+  let i = 0;
+  for (const ch of text) {
+    const n = normalize(ch);
+    for (let k = 0; k < n.length; k++) origin.push(i);
+    norm += n;
+    i += ch.length;
+  }
+  const parts: TextPart[] = [];
+  let cursor = 0;
+  let from = 0;
+  for (;;) {
+    const at = norm.indexOf(q, from);
+    if (at < 0) break;
+    const start = origin[at];
+    let end = origin[at + q.length - 1];
+    end += String.fromCodePoint(text.codePointAt(end) as number).length;
+    // acentos combinantes logo depois da última letra casada fazem parte dela
+    while (end < text.length && normalize(String.fromCodePoint(text.codePointAt(end) as number)) === '') {
+      end += String.fromCodePoint(text.codePointAt(end) as number).length;
+    }
+    if (start > cursor) parts.push({ text: text.slice(cursor, start), match: false });
+    parts.push({ text: text.slice(start, end), match: true });
+    cursor = end;
+    from = at + q.length;
+  }
+  if (cursor < text.length) parts.push({ text: text.slice(cursor), match: false });
+  return parts.length ? parts : [{ text, match: false }];
+}
